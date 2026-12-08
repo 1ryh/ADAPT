@@ -1,0 +1,178 @@
+# ADAPT behaviour signatures - Discovery (ATT&CK TA0007)
+#
+# Format (docs/PLUGIN_DEVELOPMENT.md section 5) - a top-level `signatures:` list, each entry:
+#   id            unique id (ADAPT-<PACK>-NNN). A file loaded later with the same id replaces the
+#                 signature; `{id: ..., enabled: false}` switches it off.
+#   name, description, severity (1-10), category, mitre: [Txxxx or Txxxx.yyy]
+#   match         any (default) | all - how the conditions combine
+#   min_count     optional, signature level: N distinct matching values over all satisfied conditions
+#   include_noise optional (default false): also test observations flagged as noise / whitelisted
+#   conditions    list of {field, <operator>: value | [values], exclude, action, min_count, include_noise}
+# Operators: equals, contains, startswith, endswith, regex - always case-insensitive; a list means
+#   "any of"; several operators in one condition must all match. In single-quoted YAML backslashes are
+#   literal: plain operators use '\Run', a regex needs '\\Run' ('' is a literal quote).
+# exclude:   mapping (or list of mappings) with the same operators - matching values are dropped;
+#            `field:` inside an exclude tests another attribute of the same process/registry event.
+# action:    registry.* -> key_created key_deleted value_set value_modified value_deleted renamed
+#            file.path  -> created modified deleted renamed
+# min_count: (condition level) N distinct matching values are required.
+# Fields: process.image|name|command_line|parent_image, command, registry.key|value_name|data|path,
+#   file.path, network.domain|ip|port|url|user_agent|ja3, ioc.<type>, mutex, pipe, string, import, api, yara
+# Severity: 1-3 context / discovery, 4 suspicious, 5-6 likely malicious, 7-8 malicious, 9-10 critical.
+# Own packs: put *.yaml files into `signatures\` next to ADAPT.exe or into %APPDATA%\ADAPT\signatures.
+#
+# Discovery commands are run by administrators all the time: every signature here stays at severity
+# 2-3 and only adds context to stronger findings.
+
+signatures:
+  - id: ADAPT-DISC-001
+    name: User and owner discovery
+    description: The current user / logged-on users were queried (whoami, quser, query user, WindowsIdentity::GetCurrent).
+    severity: 2
+    category: discovery
+    mitre: [T1033]
+    conditions:
+      - field: command
+        regex:
+          - '(^|[\s&|;("''\\])(whoami|quser|qwinsta)(\.exe)?(["'']|\s|$)'
+          - '\bquery(\.exe)?\s+(user|session)\b'
+          - '\[(System\.)?Security\.Principal\.WindowsIdentity\]::GetCurrent\('
+
+  - id: ADAPT-DISC-002
+    name: System information discovery
+    description: OS, hardware, patch level or registry settings were enumerated (systeminfo, hostname, wmic os/bios/qfe, Get-ComputerInfo, reg query).
+    severity: 2
+    category: discovery
+    mitre: [T1082, T1012]
+    conditions:
+      - field: command
+        regex:
+          - '(^|[\s&|;("''\\])(systeminfo|hostname)(\.exe)?(["'']|\s|$)'
+          - '\bwmic(\.exe)?["'']?\s+(.*\s)?(os|computersystem|bios|baseboard|cpu|diskdrive|logicaldisk|qfe)\s+(get|list)\b'
+          - '\b(Get-ComputerInfo|Get-HotFix)\b'
+          - '\bGet-(WmiObject|CimInstance)\b.*\bWin32_(OperatingSystem|ComputerSystem|BIOS|BaseBoard|Processor|DiskDrive|LogicalDisk|QuickFixEngineering)\b'
+          - '\breg(\.exe)?["'']?\s+query\b'
+
+  - id: ADAPT-DISC-003
+    name: Network configuration and connection discovery
+    description: Network adapters, routes, ARP / DNS caches or active connections were listed (ipconfig, route print, arp -a, netstat, net use, Get-NetTCPConnection).
+    severity: 2
+    category: discovery
+    mitre: [T1016, T1049]
+    conditions:
+      - field: command
+        regex:
+          - '(^|[\s&|;("''\\])(ipconfig|getmac|nbtstat|netstat)(\.exe)?(["'']|\s|$)'
+          - '(^|[\s&|;("''\\])(route(\.exe)?["'']?\s+print|arp(\.exe)?["'']?\s+-a)\b'
+          - '\bnet1?(\.exe)?["'']?\s+(use|session|config)\b'
+          - '\b(Get-NetIPConfiguration|Get-NetIPAddress|Get-NetTCPConnection|Get-NetAdapter|Get-NetNeighbor|Get-NetRoute|Get-DnsClientCache)\b'
+          - '\bnetsh(\.exe)?["'']?\s+(interface\s+\S+\s+show|wlan\s+show\s+(profiles|interfaces|networks))\b'
+
+  - id: ADAPT-DISC-004
+    name: Local account and group discovery
+    description: Local users or groups were enumerated (net user, net localgroup, Get-LocalUser, wmic useraccount).
+    severity: 3
+    category: discovery
+    mitre: [T1087.001, T1069.001]
+    conditions:
+      - field: command
+        regex:
+          - '\bnet1?(\.exe)?["'']?\s+(user|localgroup|accounts)\b(?!.*\s/(add|delete|del|domain)\b)'
+          - '\b(Get-LocalUser|Get-LocalGroup|Get-LocalGroupMember)\b'
+          - '\bwmic(\.exe)?["'']?\s+(.*\s)?(useraccount|group|sysaccount)\s+(get|list)\b'
+
+  - id: ADAPT-DISC-005
+    name: Domain and trust discovery
+    description: Active Directory users, groups, domain controllers or trusts were enumerated (nltest, net group /domain, dsquery, AdFind, Get-AD*).
+    severity: 3
+    category: discovery
+    mitre: [T1087.002, T1069.002, T1482]
+    conditions:
+      - field: command
+        regex:
+          - '\bnltest(\.exe)?["'']?\s+.*[/-](dclist|domain_trusts|dsgetdc|all_trusts|trusted_domains)\b'
+          - '\bnet1?(\.exe)?["'']?\s+(user|group|accounts)\b.*\s/domain\b'
+          - '\bnet1?(\.exe)?["'']?\s+group\s+["'']?(domain admins|enterprise admins|domain computers|domain controllers)'
+          - '(^|[\s&|;("''\\])(dsquery|adfind|dsget)(\.exe)?(["'']|\s|$)'
+          - '\bGet-(AD(User|Group|Computer|Domain|Trust|GroupMember|DomainController|Forest)|NetDomain|NetUser|NetGroup|DomainController)\b'
+          - '\[(System\.)?DirectoryServices\.ActiveDirectory\.(Domain|Forest)\]::GetCurrent'
+
+  - id: ADAPT-DISC-006
+    name: Process discovery
+    description: Running processes were listed (tasklist, Get-Process, wmic process list, Win32_Process queries).
+    severity: 2
+    category: discovery
+    mitre: [T1057]
+    conditions:
+      - field: command
+        regex:
+          - '(^|[\s&|;("''\\])(tasklist|qprocess)(\.exe)?(["'']|\s|$)'
+          - '\bGet-Process\b'
+          - '\bwmic(\.exe)?["'']?\s+(.*\s)?process\s+(get|list)\b'
+          - '\bGet-(WmiObject|CimInstance)\b.*\bWin32_Process\b(?!.*\bCreate\b)'
+
+  - id: ADAPT-DISC-007
+    name: Security software discovery
+    description: >-
+      Installed antivirus / firewall products were queried (root\SecurityCenter2 AntiVirusProduct,
+      Get-MpComputerStatus, sc query WinDefend) or the sample carries a list of security product
+      processes.
+    severity: 3
+    category: discovery
+    mitre: [T1518.001]
+    conditions:
+      - field: command
+        regex:
+          - 'root[\\/]+SecurityCenter2?\b'
+          - '\bAntiVirusProduct\b'
+          - '\bGet-MpComputerStatus\b'
+          - '\bsc(\.exe)?["'']?\s+query\s+["'']?(WinDefend|Sense|wscsvc|MpsSvc)\b'
+          - '\bnetsh(\.exe)?["'']?\s+advfirewall\s+(show|firewall\s+show)\b'
+          - '\b(tasklist|Get-Process|findstr)\b.*\b(avp|MsMpEng|ekrn|bdagent|avgnt|SavService|kaspersky|eset|sophos|symantec|mcafee)\b'
+      - field: string
+        equals: [avp.exe, avgnt.exe, avguard.exe, ekrn.exe, egui.exe, bdagent.exe, vsserv.exe, MsMpEng.exe, SavService.exe, ccSvcHst.exe, mcshield.exe, mfemms.exe, AvastUI.exe, AvastSvc.exe, mbam.exe, MBAMService.exe, cmdagent.exe, 360tray.exe, kxetray.exe, QQPCTray.exe, ksafe.exe]
+        min_count: 4
+
+  - id: ADAPT-DISC-008
+    name: Network share and remote system discovery
+    description: Network shares or neighbouring hosts were enumerated (net view, net share, Get-SmbShare, ping sweeps).
+    severity: 3
+    category: discovery
+    mitre: [T1135, T1018]
+    conditions:
+      - field: command
+        regex:
+          - '\bnet1?(\.exe)?["'']?\s+(view|share)\b'
+          - '\b(Get-SmbShare|Find-LocalAdminAccess|Invoke-ShareFinder|Get-NetComputer)\b'
+          - '\bfor\s+/l\s+.*\bping\b'
+          - '\b1\s*\.\.\s*254\b.*\b(ping|Test-Connection)\b'
+
+  - id: ADAPT-DISC-009
+    name: Burst of discovery commands
+    description: >-
+      Four or more different discovery tools were run during the analysis - typical for malware or
+      an attacker profiling a new host.
+    severity: 3
+    category: discovery
+    mitre: [T1082, T1033, T1016, T1087]
+    conditions:
+      - field: command
+        min_count: 4
+        regex:
+          - '(^|[\s&|;("''\\])(whoami|systeminfo|hostname|ipconfig|netstat|tasklist|nltest|quser|qwinsta|getmac|nbtstat)(\.exe)?(["'']|\s|$)'
+          - '(^|[\s&|;("''\\])(arp(\.exe)?["'']?\s+-a|route(\.exe)?["'']?\s+print)\b'
+          - '\bnet1?(\.exe)?["'']?\s+(user|group|localgroup|view|share|session|use|config|accounts)\b'
+          - '\breg(\.exe)?["'']?\s+query\b'
+          - '\bwmic(\.exe)?["'']?\s+(.*\s)?(os|computersystem|process|useraccount|group|qfe|bios|logicaldisk|nicconfig|share|startup|service|product)\s+(get|list)\b'
+
+  - id: ADAPT-DISC-010
+    name: Public IP or geolocation lookup
+    description: The sample contacted (or contains the address of) a "what is my IP" / geolocation service - stealers and bots use them to profile victims.
+    severity: 3
+    category: discovery
+    mitre: [T1016, T1614]
+    conditions:
+      - field: network.domain
+        regex: '(^|\.)(ipify\.org|ipinfo\.io|ip-api\.com|checkip\.amazonaws\.com|icanhazip\.com|ifconfig\.me|ipecho\.net|myexternalip\.com|wtfismyip\.com|ident\.me|myip\.com|ipwho\.is|freegeoip\.app|geoplugin\.net|seeip\.org|checkip\.dyndns\.org|ipapi\.co|extreme-ip-lookup\.com|iplogger\.org|whatismyipaddress\.com|myip\.dnsomatic\.com|ipwhois\.app)$'
+      - field: string
+        contains: [api.ipify.org, ip-api.com/, ipinfo.io/, icanhazip.com, checkip.amazonaws.com, ifconfig.me/, geoplugin.net, ipwho.is, freegeoip.app, myexternalip.com, wtfismyip.com, iplogger.org, ipapi.co/]

@@ -1,0 +1,10 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set blocks = v.static_blocks() %}
+{% if not blocks %}
+{{ m.empty("No static analysis data (static analysis disabled or no static plugin produced output).") }}
+{% else %}
+<p class="muted small">One block per static analysis plugin. Unknown plugin output is shown as pretty-printed JSON.</p>
+{% for b in blocks %}
+{{ render_block(b) }}
+{% endfor %}
+{% endif %}

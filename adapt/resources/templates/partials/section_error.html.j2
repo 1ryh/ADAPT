@@ -1,0 +1,4 @@
+<div class="error-box section-error">This section could not be rendered: {{ error }}</div>
+{% if data %}
+<details class="raw"><summary>Raw data ({{ data|plain|shape }})</summary><pre class="json">{{ data|pjson }}</pre></details>
+{% endif %}

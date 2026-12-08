@@ -1,0 +1,233 @@
+# ADAPT behaviour signatures - Defense Evasion (ATT&CK TA0005)
+#
+# Format (docs/PLUGIN_DEVELOPMENT.md section 5) - a top-level `signatures:` list, each entry:
+#   id            unique id (ADAPT-<PACK>-NNN). A file loaded later with the same id replaces the
+#                 signature; `{id: ..., enabled: false}` switches it off.
+#   name, description, severity (1-10), category, mitre: [Txxxx or Txxxx.yyy]
+#   match         any (default) | all - how the conditions combine
+#   min_count     optional, signature level: N distinct matching values over all satisfied conditions
+#   include_noise optional (default false): also test observations flagged as noise / whitelisted
+#   conditions    list of {field, <operator>: value | [values], exclude, action, min_count, include_noise}
+# Operators: equals, contains, startswith, endswith, regex - always case-insensitive; a list means
+#   "any of"; several operators in one condition must all match. In single-quoted YAML backslashes are
+#   literal: plain operators use '\Run', a regex needs '\\Run' ('' is a literal quote).
+# exclude:   mapping (or list of mappings) with the same operators - matching values are dropped;
+#            `field:` inside an exclude tests another attribute of the same process/registry event.
+# action:    registry.* -> key_created key_deleted value_set value_modified value_deleted renamed
+#            file.path  -> created modified deleted renamed
+# min_count: (condition level) N distinct matching values are required.
+# Fields: process.image|name|command_line|parent_image, command, registry.key|value_name|data|path,
+#   file.path, network.domain|ip|port|url|user_agent|ja3, ioc.<type>, mutex, pipe, string, import, api, yara
+# Severity: 1-3 context / discovery, 4 suspicious, 5-6 likely malicious, 7-8 malicious, 9-10 critical.
+# Own packs: put *.yaml files into `signatures\` next to ADAPT.exe or into %APPDATA%\ADAPT\signatures.
+#
+# Imports that ordinary programs use as well are only weak context (severity <= 3) and only count in
+# combination (match: all / min_count).
+
+signatures:
+  - id: ADAPT-DEF-001
+    name: Microsoft Defender tampering
+    description: >-
+      Microsoft Defender was weakened - exclusions added, real-time protection or other features turned
+      off (Add/Set-MpPreference, Defender policy values, MpCmdRun -RemoveDefinitions).
+    severity: 8
+    category: defense_evasion
+    mitre: [T1562.001]
+    conditions:
+      - field: command
+        regex:
+          - '\b(Add|Set)-MpPreference\b.*-(Exclusion(Path|Extension|Process|IpAddress)|Disable[a-z]+|SubmitSamplesConsent|MAPSReporting|PUAProtection|EnableControlledFolderAccess)\b'
+          - '\breg(\.exe)?["'']?\s+(add|delete)\s+["'']?(HKLM|HKEY_LOCAL_MACHINE)\\SOFTWARE\\(Policies\\)?Microsoft\\Windows Defender\b'
+          - '\bMpCmdRun(\.exe)?["'']?\s+(.*\s)?-RemoveDefinitions\b'
+      - field: registry.key
+        regex: '\\Windows Defender\\Exclusions\\(Paths|Extensions|Processes|IpAddresses|TemporaryPaths)$'
+        action: [value_set, value_modified]
+      - field: registry.path
+        regex: '\\Windows Defender(\\Real-Time Protection|\\Spynet|\\Features)?\\(DisableAntiSpyware|DisableAntiVirus|DisableRealtimeMonitoring|DisableBehaviorMonitoring|DisableOnAccessProtection|DisableScanOnRealtimeEnable|DisableIOAVProtection|SpynetReporting|SubmitSamplesConsent|TamperProtection)$'
+        action: [value_set, value_modified]
+
+  - id: ADAPT-DEF-002
+    name: AMSI bypass attempt
+    description: >-
+      A script tampers with the Antimalware Scan Interface (amsiInitFailed, AmsiUtils, AmsiScanBuffer
+      patching) so that PowerShell content is no longer scanned.
+    severity: 8
+    category: defense_evasion
+    mitre: [T1562.001]
+    conditions:
+      - field: command
+        regex:
+          - 'amsiInitFailed'
+          - '\bAmsiUtils\b'
+          - '\bamsiContext\b'
+          - '\bAmsiScanBuffer\b'
+          - '\[Ref\]\.Assembly\.GetType\(.{0,60}Amsi'
+
+  - id: ADAPT-DEF-003
+    name: Event log or USN journal cleared
+    description: >-
+      Windows event logs were cleared or disabled, or the NTFS change journal deleted (wevtutil cl,
+      Clear-EventLog, fsutil usn deletejournal) to remove traces.
+    severity: 8
+    category: defense_evasion
+    mitre: [T1070.001, T1562.002, T1070]
+    conditions:
+      - field: command
+        regex:
+          - '\bwevtutil(\.exe)?["'']?\s+(cl|clear-log)\b'
+          - '\bwevtutil(\.exe)?["'']?\s+(sl|set-log)\s+.*[/-]e(nabled)?:false\b'
+          - '\b(Clear-EventLog|Remove-EventLog)\b'
+          - 'EventLogSession\]::GlobalSession\.ClearLog'
+          - '\bfsutil(\.exe)?["'']?\s+usn\s+deletejournal\b'
+
+  - id: ADAPT-DEF-004
+    name: Windows Firewall disabled
+    description: The Windows Firewall was switched off (netsh advfirewall ... state off, Set-NetFirewallProfile -Enabled False or EnableFirewall=0).
+    severity: 7
+    category: defense_evasion
+    mitre: [T1562.004]
+    conditions:
+      - field: command
+        regex:
+          - '\bnetsh(\.exe)?["'']?\s+(advfirewall\s+set\s+\S+\s+state\s+off|firewall\s+set\s+opmode\s+(mode=)?disable)'
+          - '\bSet-NetFirewallProfile\b.*-Enabled\s+(\$?false|0)\b'
+      - field: registry.path
+        regex: '\\FirewallPolicy\\(StandardProfile|DomainProfile|PublicProfile)\\EnableFirewall$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '^(dword:)?(0x)?0*1$'
+
+  - id: ADAPT-DEF-005
+    name: Files or folders hidden
+    description: The sample hid files (attrib +h / +s) or changed Explorer so hidden files and extensions are not shown.
+    severity: 4
+    category: defense_evasion
+    mitre: [T1564.001, T1112]
+    conditions:
+      - field: command
+        regex: '\battrib(\.exe)?["'']?\s+(.*\s)?\+[hs]\b'
+      - field: registry.path
+        regex: '\\Explorer\\Advanced\\(Hidden|ShowSuperHidden|HideFileExt)$'
+        action: [value_set, value_modified]
+
+  - id: ADAPT-DEF-006
+    name: UAC bypass via registry hijack
+    description: >-
+      A shell\open\command handler for ms-settings / mscfile / exefile / Folder was planted in the user
+      hive, or HKCU\Environment\windir was set - techniques used to start an auto-elevating Windows
+      binary (fodhelper, eventvwr, sdclt, SilentCleanup) with attacker code.
+    severity: 8
+    category: privilege_escalation
+    mitre: [T1548.002]
+    conditions:
+      - field: registry.key
+        regex: '^(HKCU|HKEY_CURRENT_USER|HKU|HKEY_USERS|\\REGISTRY\\USER)\\(.*\\)?(Software\\Classes|[^\\]*_Classes)\\(ms-settings|mscfile|exefile|Folder|Launcher\.SystemSettings|AppX82a6gwre4fdg3bt635tn5ctqjf8msdd2)\\shell\\(open|runas)\\command$'
+        action: [key_created, value_set, value_modified]
+      - field: registry.path
+        regex: '^(HKCU|HKEY_CURRENT_USER|HKU\\[^\\]+|HKEY_USERS\\[^\\]+|\\REGISTRY\\USER\\[^\\]+)\\Environment\\windir$'
+        action: [value_set, value_modified]
+
+  - id: ADAPT-DEF-007
+    name: User Account Control weakened
+    description: >-
+      UAC was disabled or its prompts removed (EnableLUA / ConsentPromptBehaviorAdmin /
+      PromptOnSecureDesktop = 0) or remote UAC filtering turned off (LocalAccountTokenFilterPolicy = 1).
+    severity: 7
+    category: defense_evasion
+    mitre: [T1548.002, T1562.001]
+    conditions:
+      - field: registry.path
+        regex: '\\Policies\\System\\(EnableLUA|ConsentPromptBehaviorAdmin|PromptOnSecureDesktop)$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '^(?!(dword:)?(0x)?0+$)'
+      - field: registry.path
+        regex: '\\Policies\\System\\LocalAccountTokenFilterPolicy$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '^(dword:)?(0x)?0+$'
+      - field: command
+        regex: '\\Policies\\System["'']?\s+/v\s+["'']?(EnableLUA|ConsentPromptBehaviorAdmin|PromptOnSecureDesktop)["'']?\s+.*/d\s+["'']?0\b'
+
+  - id: ADAPT-DEF-008
+    name: Security services or tools stopped
+    description: >-
+      Security or logging services were stopped / disabled (WinDefend, Sense, wscsvc, MpsSvc, EventLog)
+      or antivirus and analysis tools were killed.
+    severity: 8
+    category: defense_evasion
+    mitre: [T1562.001, T1562.002]
+    conditions:
+      - field: command
+        regex:
+          - '\b(sc|net|net1)(\.exe)?["'']?\s+(stop|delete|config)\s+["'']?(WinDefend|WdNisSvc|WdBoot|WdFilter|Sense|SecurityHealthService|wscsvc|MpsSvc|BFE|EventLog|SgrmBroker)\b'
+          - '\b(Stop-Service|Set-Service)\b.*\b(WinDefend|WdNisSvc|Sense|wscsvc|MpsSvc|EventLog)\b'
+          - '\btaskkill(\.exe)?["'']?\s+.*[/-]im\s+["'']?(MsMpEng|MpCmdRun|NisSrv|SecurityHealthSystray|SecurityHealthService|MBAMService|mbam|avp|avgnt|avguard|ekrn|egui|bdagent|vsserv|SavService|ccSvcHst|McShield|mfemms|procexp(64)?|procmon(64)?|wireshark|tcpview|autoruns|x64dbg|x32dbg|ollydbg|ProcessHacker)(\.exe)?\b'
+          - '\bStop-Process\b.*\b(MsMpEng|SecurityHealthService|MBAMService|avp|ekrn|procexp|procmon|wireshark|ProcessHacker)\b'
+
+  - id: ADAPT-DEF-009
+    name: Payload decoded and executed in memory
+    description: >-
+      A script decodes a Base64 (optionally compressed) blob and executes it with Invoke-Expression, or
+      loads a .NET assembly from memory ([Reflection.Assembly]::Load).
+    severity: 6
+    category: defense_evasion
+    mitre: [T1140, T1620, T1027]
+    conditions:
+      - field: command
+        regex:
+          - '(?s)^(?=.*FromBase64String)(?=.*\b(iex|invoke-expression)\b)'
+          - '(?s)^(?=.*FromBase64String)(?=.*(Compression\.(GzipStream|DeflateStream)|\bDecompress\b))'
+          - '\[(System\.)?Reflection\.Assembly\]::(Load\s*\(\s*(\$|\[|\(|[a-z0-9_.]+\s*\()|UnsafeLoadFrom\s*\()'
+
+  - id: ADAPT-DEF-010
+    name: Dynamic API resolution imports
+    description: >-
+      The executable imports both LoadLibrary and GetProcAddress, so it can resolve further APIs at run
+      time. Very common in normal programs as well - context only.
+    severity: 2
+    category: defense_evasion
+    mitre: [T1106, T1027.007]
+    match: all
+    conditions:
+      - field: import
+        equals: GetProcAddress
+      - field: import
+        regex: '^(LoadLibrary(Ex)?[AW]?|LdrLoadDll|LdrGetProcedureAddress)$'
+
+  - id: ADAPT-DEF-011
+    name: Process injection API names
+    description: >-
+      At least three classic process-injection APIs (VirtualAllocEx, WriteProcessMemory,
+      CreateRemoteThread, NtUnmapViewOfSection, ...) are imported or present as strings. Debuggers and
+      some tools use them too - weak indicator.
+    severity: 3
+    category: defense_evasion
+    mitre: [T1055]
+    conditions:
+      - field: import
+        equals: &inject_apis [VirtualAllocEx, VirtualAllocExNuma, WriteProcessMemory, CreateRemoteThread, CreateRemoteThreadEx, NtCreateThreadEx, ZwCreateThreadEx, RtlCreateUserThread, QueueUserAPC, NtQueueApcThread, SetThreadContext, NtSetContextThread, NtUnmapViewOfSection, ZwUnmapViewOfSection, NtWriteVirtualMemory, ZwWriteVirtualMemory, NtMapViewOfSection, ZwMapViewOfSection]
+        min_count: 3
+      - field: string
+        equals: *inject_apis
+        min_count: 3
+
+  - id: ADAPT-DEF-012
+    name: Known malware family mutex or named pipe
+    description: >-
+      A mutex or named pipe with a name used by well-known malware families was seen (AsyncRAT, DcRAT,
+      Quasar, Remcos, DarkComet, Poison Ivy mutexes; Cobalt Strike default pipe names).
+    severity: 8
+    category: defense_evasion
+    mitre: [T1480.002]
+    conditions:
+      - field: mutex
+        regex:
+          - '(^|\\)(AsyncMutex_|DcRatMutex_|QSR_MUTEX_|DC_MUTEX-)'
+          - '(^|\\)Rmc-[a-z0-9]{6}$'
+          - '(^|\\)\)!VoqA\.I4$'
+      - field: pipe
+        regex: '(^|\\)(MSSE-\d+-server|msagent_[0-9a-f]{2,}|postex_(ssh_)?[0-9a-f]{4}|status_[0-9a-f]{2})$'

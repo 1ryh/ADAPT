@@ -1,0 +1,34 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set tree = v.process_tree() %}
+{% if not tree %}
+{{ m.empty("No processes were recorded.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, tree|length) }}
+<div class="tw"><table class="data proctree" id="{{ tid }}">
+<thead><tr><th>Process</th><th>PID</th><th>PPID</th><th>Command line</th><th>User</th><th>Integrity</th><th>Started</th><th>Ended / exit</th><th>Sources</th></tr></thead>
+<tbody>
+{% for item in tree|cap(none, false) %}
+{% set p = item.p %}
+<tr class="{{ 'root' if p.is_root else '' }}">
+<td class="pname" style="padding-left:{{ 6 + (item.depth|to_int) * 18 }}px">{% if item.depth %}<span class="branch">&#9492;&#9472;</span>{% endif %}<strong>{{ p.name or (p.image|basename) or "?" }}</strong>{% if p.is_root %}<span class="tag">root</span>{% endif %}{% if p.adopted %}<span class="tag">adopted</span>{% endif %}{% if not p.in_tree %}<span class="tag">outside tree</span>{% endif %}
+{% if p.image %}<div class="muted small">{{ p.image }}</div>{% endif %}</td>
+<td>{{ p.pid }}</td>
+<td>{{ p.ppid }}</td>
+<td>{% if p.command_line %}<code class="cmd">{{ p.command_line|trunc_text(8000) }}</code>{{ m.copy_btn(p.command_line) }}{% endif %}</td>
+<td>{{ p.user }}</td>
+<td>{{ p.integrity }}</td>
+<td>{{ p.start_time }}</td>
+<td>{{ p.end_time }}{% if p.exit_code is not none %} (exit {{ p.exit_code }}){% endif %}</td>
+<td>{{ p.sources|joinx }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(tree|length) }}
+{% endif %}
+{% set others = v.other_processes() %}
+{% if others %}
+<details class="raw"><summary>Other processes started during the run - not attributed to the sample ({{ others|length }})</summary>
+{% if others is record_list %}{{ m.records(others, 1) }}{% else %}<pre class="json">{{ others|pjson }}</pre>{% endif %}
+</details>
+{% endif %}

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+reports/
+config.yaml
+adapt/plugins/_index.py
+tests/samples/
+*.log

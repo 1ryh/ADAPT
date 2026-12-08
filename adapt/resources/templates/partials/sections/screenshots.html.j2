@@ -1,0 +1,16 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set shots = v.screenshots() %}
+{% if not shots %}
+{{ m.empty("No screenshots were taken.") }}
+{% else %}
+<div class="gallery">
+{% for s in shots|cap(none, false) %}
+<figure>
+{% if s.href %}<a href="{{ s.href }}"><img src="{{ s.href }}" alt="{{ s.caption }}" loading="lazy"></a>
+{% else %}<div class="muted small">Image not available in the report folder: <span class="path">{{ s.path }}</span></div>{% endif %}
+<figcaption>{{ s.caption }}</figcaption>
+</figure>
+{% endfor %}
+</div>
+{{ m.cap_notice(shots|length) }}
+{% endif %}

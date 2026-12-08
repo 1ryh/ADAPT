@@ -1,0 +1,25 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set open_kinds = ["kv", "pe", "yara", "script", "process_tracker"] %}
+{% set bid = "blk-" ~ uid("b") %}
+<details class="block kind-{{ b.kind }}" id="{{ bid }}"{% if b.kind in open_kinds and b.key not in ["process_tracker"] %} open{% endif %}>
+<summary><span class="btitle">{{ b.title }}</span><code class="bkey">{{ b.key }}</code> <span class="muted small">{{ b.data|shape }}</span></summary>
+<div class="bbody">
+{% set d = b.data %}
+{% if d is mapping and d.get("error") %}
+<div class="error-box">Plugin reported an error: {{ d.get("error") }}</div>
+{% endif %}
+{% if d is mapping and (d.get("skipped") or d.get("available") is sameas false) and d.get("reason") %}
+<p class="notice">Skipped: {{ d.get("reason") }}</p>
+{% endif %}
+{% if d is mapping and d %}
+{{ m.kv(d, 0) }}
+{% elif d is mapping %}
+{{ m.empty("No data.") }}
+{% else %}
+{{ m.value(d, b.key, 0) }}
+{% endif %}
+{% if raw_json %}
+{{ m.json_details(d) }}
+{% endif %}
+</div>
+</details>

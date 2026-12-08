@@ -1,0 +1,208 @@
+# ADAPT behaviour signatures - Command and Control / Exfiltration (ATT&CK TA0011, TA0010)
+#
+# Format (docs/PLUGIN_DEVELOPMENT.md section 5) - a top-level `signatures:` list, each entry:
+#   id            unique id (ADAPT-<PACK>-NNN). A file loaded later with the same id replaces the
+#                 signature; `{id: ..., enabled: false}` switches it off.
+#   name, description, severity (1-10), category, mitre: [Txxxx or Txxxx.yyy]
+#   match         any (default) | all - how the conditions combine
+#   min_count     optional, signature level: N distinct matching values over all satisfied conditions
+#   include_noise optional (default false): also test observations flagged as noise / whitelisted
+#   conditions    list of {field, <operator>: value | [values], exclude, action, min_count, include_noise}
+# Operators: equals, contains, startswith, endswith, regex - always case-insensitive; a list means
+#   "any of"; several operators in one condition must all match. In single-quoted YAML backslashes are
+#   literal: plain operators use '\Run', a regex needs '\\Run' ('' is a literal quote).
+# exclude:   mapping (or list of mappings) with the same operators - matching values are dropped;
+#            `field:` inside an exclude tests another attribute of the same process/registry event.
+# action:    registry.* -> key_created key_deleted value_set value_modified value_deleted renamed
+#            file.path  -> created modified deleted renamed
+# min_count: (condition level) N distinct matching values are required.
+# Fields: process.image|name|command_line|parent_image, command, registry.key|value_name|data|path,
+#   file.path, network.domain|ip|port|url|user_agent|ja3, ioc.<type>, mutex, pipe, string, import, api, yara
+# Severity: 1-3 context / discovery, 4 suspicious, 5-6 likely malicious, 7-8 malicious, 9-10 critical.
+# Own packs: put *.yaml files into `signatures\` next to ADAPT.exe or into %APPDATA%\ADAPT\signatures.
+#
+# Network fields only see traffic that is not whitelisted (whitelist.domains / whitelist.ips) and not
+# flagged as background noise by the correlator.
+
+signatures:
+  - id: ADAPT-C2-001
+    name: Reserved top-level domain contacted
+    description: >-
+      A domain under a reserved, never-resolvable TLD (.invalid, .test, .example - RFC 2606/6761) was
+      looked up or contacted. Legitimate software does not do this; seen with test samples, sinkholed
+      and unconfigured C2 builds.
+    severity: 3
+    category: command_and_control
+    mitre: [T1071]
+    conditions:
+      - field: network.domain
+        regex: '\.(invalid|test|example)\.?$'
+
+  - id: ADAPT-C2-002
+    name: Dynamic DNS domain
+    description: A dynamic-DNS host name (DuckDNS, No-IP, DynDNS, Dynu ...) was contacted or is embedded in the sample - the favourite C2 addressing of commodity RATs.
+    severity: 5
+    category: command_and_control
+    mitre: [T1568, T1071]
+    conditions:
+      - field: network.domain
+        endswith: &ddns [.duckdns.org, .no-ip.org, .no-ip.biz, .no-ip.info, .noip.me, .ddns.net, .hopto.org, .zapto.org,
+                         .sytes.net, .serveftp.com, .servehttp.com, .myftp.biz, .myftp.org, .redirectme.net,
+                         .bounceme.net, .webhop.me, .3utilities.com, .freeddns.org, .dynu.net, .dyndns.org,
+                         .ddnsking.com, .gotdns.ch, .kozow.com, .linkpc.net, .mooo.com, .chickenkiller.com,
+                         .publicvm.com, .dynuddns.net, .duckdns.net, .ydns.eu, .dns-dynamic.net]
+      - field: ioc.domain
+        endswith: *ddns
+
+  - id: ADAPT-C2-003
+    name: Tunnelling / reverse-proxy service
+    description: >-
+      A tunnelling service endpoint (ngrok, Cloudflare quick tunnels, serveo, localtunnel, pagekite,
+      portmap, bore ...) was contacted or is embedded - used to expose C2 servers without own
+      infrastructure.
+    severity: 6
+    category: command_and_control
+    mitre: [T1572, T1090]
+    conditions:
+      - field: network.domain
+        endswith: &tunnels [.ngrok.io, .ngrok-free.app, .ngrok.app, .ngrok-free.dev, .ngrok.dev, .trycloudflare.com,
+                            .serveo.net, .serveousercontent.com, .loca.lt, .localtunnel.me, .pagekite.me,
+                            .portmap.io, .portmap.host, .localhost.run, .lhr.life, .bore.pub, .playit.gg,
+                            .localxpose.io, .loclx.io, .pinggy.link, .telebit.io]
+      - field: ioc.domain
+        endswith: *tunnels
+
+  - id: ADAPT-C2-004
+    name: Paste / anonymous file-sharing service
+    description: A paste site or anonymous file-hosting service (Pastebin, paste.ee, transfer.sh, catbox, gofile, Discord CDN ...) was contacted - common for payload staging and data drops.
+    severity: 5
+    category: command_and_control
+    mitre: [T1102, T1105, T1567]
+    conditions:
+      - field: network.domain
+        regex: '(^|\.)(pastebin\.com|paste\.ee|hastebin\.com|rentry\.(co|org)|controlc\.com|ghostbin\.[a-z]+|transfer\.sh|file\.io|anonfiles\.com|gofile\.io|catbox\.moe|litterbox\.catbox\.moe|temp\.sh|0x0\.st|bashupload\.com|filebin\.net|ufile\.io|pixeldrain\.com|cdn\.discordapp\.com|media\.discordapp\.net|pastes\.io|justpaste\.it|privatebin\.net|dpaste\.(com|org)|termbin\.com|paste\.rs|textbin\.net)$'
+
+  - id: ADAPT-C2-005
+    name: Messaging bot API / webhook used
+    description: >-
+      The Telegram bot API or a Discord webhook was contacted or is embedded in the sample - the
+      standard exfiltration channel of current information stealers and of bot-controlled RATs.
+    severity: 6
+    category: exfiltration
+    mitre: [T1102.002, T1567, T1071.001]
+    conditions:
+      - field: network.domain
+        equals: api.telegram.org
+      - field: network.url
+        regex: '(discord(app)?\.com/api/webhooks/|api\.telegram\.org/bot)'
+      - field: string
+        regex: '(discord(app)?\.com/api/webhooks/|api\.telegram\.org/bot)'
+      - field: command
+        regex: '(discord(app)?\.com/api/webhooks/|api\.telegram\.org/bot)'
+
+  - id: ADAPT-C2-006
+    name: HTTP request to a raw public IP address
+    description: An HTTP(S) URL with a literal public IP address instead of a host name was requested or is embedded - typical for hard-coded C2 / download servers.
+    severity: 4
+    category: command_and_control
+    mitre: [T1071.001]
+    conditions:
+      - field: network.url
+        regex: &rawip '^https?://(\d{1,3}\.){3}\d{1,3}(:\d+)?(/|$)'
+        exclude: &privip
+          regex: '^https?://(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|22[4-9]\.|2[3-5]\d\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)'
+      - field: ioc.url
+        regex: *rawip
+        exclude: *privip
+
+  - id: ADAPT-C2-007
+    name: Connection to a port typical for RATs / backdoors
+    description: >-
+      A connection used a destination port that is characteristic of remote-access trojans and
+      backdoors (4444 Metasploit, 1604 DarkComet, 5552 njRAT, 6606/7707/8808 AsyncRAT, 4782 Quasar,
+      IRC 6667, Tor relays 9001/9030 ...).
+    severity: 4
+    category: command_and_control
+    mitre: [T1571]
+    conditions:
+      - field: network.port
+        equals: ['4444', '4445', '1337', '31337', '6666', '6667', '6697', '1604', '5552', '1177', '6606', '7707',
+                 '8808', '4782', '2404', '9001', '9030', '5650', '3460', '7777']
+
+  - id: ADAPT-C2-008
+    name: Tor usage
+    description: The sample resolved an .onion address, started a Tor client or embeds a local Tor SOCKS endpoint (127.0.0.1:9050/9150) - anonymised C2 or ransomware negotiation.
+    severity: 6
+    category: command_and_control
+    mitre: [T1090.003]
+    conditions:
+      - field: network.domain
+        endswith: .onion
+      - field: process.name
+        equals: [tor.exe, tor]
+      - field: string
+        regex: '(socks5h?://)?(127\.0\.0\.1|localhost):9[01]50\b'
+      - field: command
+        regex: '(\btor(\.exe)?["'']?\s+(.*\s)?--(SocksPort|HiddenServiceDir|DataDirectory)\b|socks5h?://(127\.0\.0\.1|localhost):9[01]50\b)'
+
+  - id: ADAPT-C2-009
+    name: Scripting / library HTTP user agent
+    description: >-
+      HTTP traffic used a user agent of a scripting runtime or HTTP library (python-requests, curl,
+      Go, Java, PowerShell, AutoIt ...), a bare "Mozilla/5.0" or an outdated Windows XP / IE6 string -
+      unusual for regular desktop software.
+    severity: 3
+    category: command_and_control
+    mitre: [T1071.001]
+    conditions:
+      - field: network.user_agent
+        regex:
+          - '^(python-requests|python-urllib|python/|curl/|wget/|Go-http-client|Java/|libwww-perl|okhttp|aiohttp|axios|node-fetch|Apache-HttpClient|Nim httpclient|AutoIt|Lynx/|PycURL)'
+          - 'WindowsPowerShell/'
+          - '^Mozilla/[45]\.0( \(compatible\))?$'
+          - '\bMSIE [56]\.0\b'
+          - '\bWindows NT 5\.[12]\b'
+
+  - id: ADAPT-C2-010
+    name: File downloaded with a command-line tool
+    description: A command downloaded a file to disk (curl -o, Invoke-WebRequest -OutFile, WebClient.DownloadFile) - ingress of a second stage.
+    severity: 5
+    category: command_and_control
+    mitre: [T1105]
+    conditions:
+      - field: command
+        regex:
+          - '(?s)^(?=.*\bcurl(\.exe)?["'']?\s)(?=.*\s(-[a-z]*o|--output|--remote-name)(\s|$))(?=.*\bhttps?://)'
+          - '(?s)^(?=.*\b(Invoke-WebRequest|iwr|wget|curl)\b)(?=.*\s-OutFile\b)'
+          - '\.DownloadFile(Async|TaskAsync)?\s*\('
+        exclude:
+          regex: '\s-o\s+["'']?(nul|/dev/null)\b'
+
+  - id: ADAPT-C2-011
+    name: Data upload / exfiltration tool
+    description: >-
+      Data was uploaded with an exfiltration-capable tool (rclone copy/sync, MEGA tools, curl -F/-T,
+      Invoke-RestMethod -InFile, scripted ftp -s:).
+    severity: 6
+    category: exfiltration
+    mitre: [T1567.002, T1048]
+    conditions:
+      - field: command
+        regex:
+          - '\brclone(\.exe)?["'']?\s+(.*\s)?(copy|sync|move|copyto|moveto)\s'
+          - '\b(mega-put|megacmd|megaclient|megatools|megaput)\b'
+          - '\bcurl(\.exe)?["'']?\s+(.*\s)?(-F|--form)\s+["'']?[^\s=]+=@'
+          - '\bcurl(\.exe)?["'']?\s+(.*\s)?(-T|--upload-file)\s'
+          - '\bcurl(\.exe)?["'']?\s+(.*\s)?--data-binary\s+["'']?@'
+          - '\b(Invoke-RestMethod|irm|Invoke-WebRequest|iwr)\b.*\s-InFile\b'
+          - '\bftp(\.exe)?["'']?\s+(.*\s)?-s:'
+
+  - id: ADAPT-C2-012
+    name: Mail or FTP protocol traffic
+    description: The sample connected to SMTP (25/465/587/2525) or FTP (21) servers - stealers such as Agent Tesla exfiltrate via e-mail or FTP.
+    severity: 4
+    category: exfiltration
+    mitre: [T1071.003, T1071.002, T1048.003]
+    conditions:
+      - field: network.port
+        equals: ['21', '25', '465', '587', '2525']

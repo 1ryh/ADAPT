@@ -1,0 +1,22 @@
+{
+  "name": "sigcheck",
+  "title": "Sysinternals Sigcheck",
+  "description": "Authenticode signature status, version information and hashes (offline - no VirusTotal lookup). Note: -accepteula records the Sysinternals EULA acceptance for the current user. Skipped when Sigcheck is not installed.",
+  "executable": "sigcheck64.exe",
+  "search": [
+    "C:\\Tools\\Sysinternals\\sigcheck64.exe",
+    "C:\\Tools\\SysinternalsSuite\\sigcheck64.exe",
+    "C:\\Tools\\sigcheck\\sigcheck64.exe",
+    "C:\\ProgramData\\chocolatey\\lib\\sysinternals\\tools\\sigcheck64.exe",
+    "C:\\ProgramData\\chocolatey\\bin\\sigcheck64.exe",
+    "%USERPROFILE%\\Downloads\\SysinternalsSuite\\sigcheck64.exe",
+    "C:\\Tools\\Sysinternals\\sigcheck.exe",
+    "C:\\Tools\\SysinternalsSuite\\sigcheck.exe",
+    "C:\\Tools\\sigcheck\\sigcheck.exe"
+  ],
+  "args": ["-accepteula", "-nobanner", "-a", "-h", "{sample}"],
+  "timeout": 120,
+  "applies_to": ["pe_*", "msi", "script_ps1", "script_vbs", "script_js", "script_wsf", "chm", "archive"],
+  "output": "text",
+  "enabled": true
+}

@@ -1,0 +1,174 @@
+# ADAPT behaviour signatures - Execution (ATT&CK TA0002)
+#
+# Format (docs/PLUGIN_DEVELOPMENT.md section 5) - a top-level `signatures:` list, each entry:
+#   id            unique id (ADAPT-<PACK>-NNN). A file loaded later with the same id replaces the
+#                 signature; `{id: ..., enabled: false}` switches it off.
+#   name, description, severity (1-10), category, mitre: [Txxxx or Txxxx.yyy]
+#   match         any (default) | all - how the conditions combine
+#   min_count     optional, signature level: N distinct matching values over all satisfied conditions
+#   include_noise optional (default false): also test observations flagged as noise / whitelisted
+#   conditions    list of {field, <operator>: value | [values], exclude, action, min_count, include_noise}
+# Operators: equals, contains, startswith, endswith, regex - always case-insensitive; a list means
+#   "any of"; several operators in one condition must all match. In single-quoted YAML backslashes are
+#   literal: plain operators use '\Run', a regex needs '\\Run' ('' is a literal quote).
+# exclude:   mapping (or list of mappings) with the same operators - matching values are dropped;
+#            `field:` inside an exclude tests another attribute of the same process/registry event.
+# action:    registry.* -> key_created key_deleted value_set value_modified value_deleted renamed
+#            file.path  -> created modified deleted renamed
+# min_count: (condition level) N distinct matching values are required.
+# Fields: process.image|name|command_line|parent_image, command, registry.key|value_name|data|path,
+#   file.path, network.domain|ip|port|url|user_agent|ja3, ioc.<type>, mutex, pipe, string, import, api, yara
+# Severity: 1-3 context / discovery, 4 suspicious, 5-6 likely malicious, 7-8 malicious, 9-10 critical.
+# Own packs: put *.yaml files into `signatures\` next to ADAPT.exe or into %APPDATA%\ADAPT\signatures.
+#
+# The command line ADAPT itself used to start the sample is treated as noise, so e.g. the harness's
+# "powershell -ExecutionPolicy Bypass -File <sample>" never matches.
+
+signatures:
+  - id: ADAPT-EXEC-001
+    name: Encoded PowerShell command
+    description: >-
+      PowerShell was started with -EncodedCommand (or an abbreviation such as -enc / -e) and a Base64
+      payload, a technique used to hide the executed script.
+    severity: 6
+    category: execution
+    mitre: [T1059.001, T1027.010]
+    conditions:
+      - field: command
+        regex: '\b(powershell|pwsh)(\.exe)?["'']?\s+(.*\s)?[-/](e|ec|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)\s+["'']?[a-z0-9+/]{16,}'
+
+  - id: ADAPT-EXEC-002
+    name: PowerShell download-and-execute cradle
+    description: >-
+      A PowerShell command downloads content from the network and runs it in memory with
+      Invoke-Expression (IEX) - a typical first-stage loader.
+    severity: 7
+    category: execution
+    mitre: [T1059.001, T1105]
+    conditions:
+      - field: command
+        regex: '(?s)^(?=.*\b(iex|invoke-expression)\b)(?=.*(downloadstring|downloaddata|downloadfile|invoke-webrequest|\biwr\b|invoke-restmethod|\birm\b|net\.webclient|start-bitstransfer|msxml2\.xmlhttp|winhttp\.winhttprequest))'
+
+  - id: ADAPT-EXEC-003
+    name: PowerShell with hidden window
+    description: PowerShell was started with -WindowStyle Hidden so the user does not see its console.
+    severity: 4
+    category: execution
+    mitre: [T1564.003, T1059.001]
+    conditions:
+      - field: command
+        regex: '\b(powershell|pwsh)(\.exe)?["'']?\s+(.*\s)?[-/]w(i|in|ind|indo|indow|indows|indowst|indowsty|indowstyl|indowstyle)?\s+["'']?(h|hi|hid|hidd|hidde|hidden|1)\b'
+
+  - id: ADAPT-EXEC-004
+    name: MSHTA executing remote or inline script
+    description: mshta.exe was used to run a script from a URL or an inline javascript / vbscript command.
+    severity: 7
+    category: execution
+    mitre: [T1218.005]
+    conditions:
+      - field: command
+        regex: '\bmshta(\.exe)?["'']?\s+["'']?(https?:|javascript:|vbscript:|about:)'
+
+  - id: ADAPT-EXEC-005
+    name: Rundll32 / Regsvr32 script proxy execution
+    description: >-
+      rundll32.exe ran inline script (javascript:, mshtml RunHTMLApplication) or regsvr32.exe loaded a
+      COM scriptlet (/i:<url>, scrobj.dll - "Squiblydoo").
+    severity: 8
+    category: execution
+    mitre: [T1218.011, T1218.010]
+    conditions:
+      - field: command
+        regex:
+          - '\brundll32(\.exe)?["'']?\s+.*(javascript:|vbscript:|mshtml(\.dll)?["'']?\s*,\s*#?RunHTMLApplication)'
+          - '\bregsvr32(\.exe)?["'']?\s+.*[/-]i:\s*["'']?(https?:|\\\\|[a-z]:\\[^ ]*\.sct)'
+          - '\bregsvr32(\.exe)?["'']?\s+.*\bscrobj(\.dll)?\b'
+
+  - id: ADAPT-EXEC-006
+    name: Process created through WMI
+    description: A process was started via WMI (wmic process call create, Invoke-WmiMethod / Invoke-CimMethod Win32_Process Create).
+    severity: 6
+    category: execution
+    mitre: [T1047]
+    conditions:
+      - field: command
+        regex:
+          - '\bwmic(\.exe)?["'']?\s+(.*\s)?process\s+call\s+create\b'
+          - '\b(Invoke-WmiMethod|Invoke-CimMethod)\b.*\bWin32_Process\b.*\bCreate\b'
+          - '(\[wmiclass\]|Get-WmiObject|\bgwmi\b)\s*["'']?[^"''\n]*Win32_Process["'']?\)?\s*\.\s*Create\s*\('
+
+  - id: ADAPT-EXEC-007
+    name: Script host running a script from a user-writable folder
+    description: >-
+      wscript.exe / cscript.exe executed a VBScript / JScript file located in a temporary, AppData, Public
+      or ProgramData folder - typical for droppers.
+    severity: 5
+    category: execution
+    mitre: [T1059.005, T1059.007]
+    conditions:
+      - field: command
+        regex: '\b(wscript|cscript)(\.exe)?["'']?\s+(.*\s)?["'']?([a-z]:\\(users\\[^\\]+\\appdata|users\\public|programdata|windows\\temp|perflogs)\\|%(temp|tmp|appdata|localappdata|public|programdata)%)[^"]*\.(vbs|vbe|js|jse|wsf|wsh)\b'
+        exclude:
+          contains: '\ADAPT_Staging\'
+
+  - id: ADAPT-EXEC-008
+    name: Signed binary proxy execution (LOLBin)
+    description: >-
+      A trusted Windows binary was used to run attacker code (InstallUtil /U, RegAsm/RegSvcs, CMSTP /s,
+      odbcconf, pcalua, SyncAppvPublishingServer, msiexec from a URL, MSBuild project in a user folder,
+      forfiles /c, wmic /format XSL).
+    severity: 6
+    category: execution
+    mitre: [T1218, T1127.001, T1202, T1220]
+    conditions:
+      - field: command
+        regex:
+          - '\binstallutil(\.exe)?["'']?\s+(.*\s)?[/-]u\b'
+          - '\b(regasm|regsvcs)(\.exe)?["'']?\s+(.*\s)?([/-]u\b|["'']?[a-z]:\\(users|programdata|windows\\temp)\\\S*\.dll\b)'
+          - '\bcmstp(\.exe)?["'']?\s+(.*\s)?[/-]s\b.*\.inf\b'
+          - '\bodbcconf(\.exe)?["'']?\s+(.*\s)?([/-]a\s*\{\s*regsvr|[/-]f\s+\S+\.rsp\b)'
+          - '\bpcalua(\.exe)?["'']?\s+(.*\s)?-a\s'
+          - '\bSyncAppvPublishingServer(\.exe|\.vbs)?["'']?\s'
+          - '\bmsiexec(\.exe)?["'']?\s+(.*\s)?[/-](i|package|y|z)\s*["'']?https?://'
+          - '\bmsbuild(\.exe)?["'']?\s+(.*\s)?["'']?[a-z]:\\(users|programdata|windows\\temp)\\\S*\.(xml|csproj|proj|targets)\b'
+          - '\bforfiles(\.exe)?["'']?\s+.*[/-]c\s+["'']?(cmd|powershell)\b'
+          - '\bwmic(\.exe)?["'']?\s+.*[/-]format:\s*["'']?(https?:|\\\\)'
+
+  - id: ADAPT-EXEC-009
+    name: Script host spawned a shell or LOLBin
+    description: >-
+      wscript.exe, cscript.exe or mshta.exe started cmd.exe, PowerShell or another system tool - script
+      droppers typically hand over to a shell this way.
+    severity: 5
+    category: execution
+    mitre: [T1059.005, T1059.003]
+    conditions:
+      - field: process.parent_image
+        regex: '(^|\\)(wscript|cscript|mshta)\.exe$'
+        exclude:
+          field: process.image
+          regex: '^(?!(.*\\)?(cmd|powershell|pwsh|rundll32|regsvr32|certutil|bitsadmin|schtasks|reg|wmic|msiexec|curl|bash)\.exe$)'
+
+  - id: ADAPT-EXEC-010
+    name: Certutil download or decode
+    description: >-
+      certutil.exe was used to download a file (-urlcache / -verifyctl) or to decode a Base64/hex blob
+      into a file (-decode), a classic LOLBin technique.
+    severity: 7
+    category: execution
+    mitre: [T1105, T1140]
+    conditions:
+      - field: command
+        regex: '\bcertutil(\.exe)?["'']?\s+(.*\s)?[-/](urlcache|verifyctl|decode|decodehex)\b'
+
+  - id: ADAPT-EXEC-011
+    name: BITS job used to transfer or run files
+    description: A Background Intelligent Transfer Service job downloaded a file or registered a notify command (bitsadmin, Start-BitsTransfer).
+    severity: 6
+    category: execution
+    mitre: [T1197, T1105]
+    conditions:
+      - field: command
+        regex:
+          - '\bbitsadmin(\.exe)?["'']?\s+(.*\s)?[/-](transfer|addfile|setnotifycmdline)\b'
+          - '\bStart-BitsTransfer\b'

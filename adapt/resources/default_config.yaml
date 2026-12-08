@@ -1,0 +1,230 @@
+# =============================================================================
+#  ADAPT default configuration
+#  ---------------------------------------------------------------------------
+#  Do not edit this bundled file. Use the Settings dialog, or create
+#  config.yaml next to ADAPT.exe containing only the values you want to
+#  override (same structure as below).
+# =============================================================================
+
+general:
+  output_dir: ""                 # empty = "<ADAPT folder>\reports"
+  log_level: INFO                # DEBUG | INFO | WARNING | ERROR
+  extra_plugin_dirs: []          # additional folders with drop-in plugins
+  open_report_when_done: true    # GUI: open the HTML report after a single-sample run
+  theme: dark                    # GUI theme: dark | light
+  max_static_read_mb: 64         # cap for reading samples into memory
+
+analysis:
+  static: true
+  dynamic: true
+  rule_types: [yara, sigma, snort]
+
+dynamic:
+  timeout: 60                    # seconds the sample may run
+  baseline_seconds: 0            # record background noise before launching the sample
+  settle_seconds: 3              # wait after termination so event logs can flush
+  exit_grace_seconds: 5          # stop early once the whole process tree exited for this long
+  kill_after: true               # terminate the sample's process tree at the end
+  process_poll_interval: 0.1     # seconds between process list polls
+  job_tracking: true             # follow the process tree with a job object (catches short-lived children)
+  job_fast_switching: true       # while the sample runs, give the job reader the GIL at once (reliable command
+                                 # lines of very short-lived children; more CPU while several monitors are busy)
+  staging_dir: "%TEMP%\\ADAPT_Staging"   # where samples are copied before execution
+  cleanup_staging: true
+  allow_physical_host: false     # refuse dynamic analysis outside a VM unless confirmed
+
+tools:                           # empty = auto-detect
+  ghidra: ""
+  java: ""
+  tshark: ""
+  dumpcap: ""
+  pktmon: ""
+  sysmon: ""
+  procmon: ""
+  capa: ""
+  floss: ""
+  die: ""
+  snort: ""                     # optional: 'snort -T' check of the generated Snort rules
+
+rules:
+  author: "ADAPT automated analysis"
+  reference: ""
+  tlp: "TLP:CLEAR"
+  yara:
+    max_strings: 25              # strings per rule
+    min_string_length: 6
+    validate: true               # compile + test-match generated rules with yara-python
+  sigma:
+    status: experimental
+    level: high
+    validate: true               # validate with pySigma when available
+  snort:
+    version: both                # 2 | 3 | both
+    sid_base: 1000000            # local SID range starts at 1,000,000
+    classtype: trojan-activity
+    include_ip_rules: true
+
+whitelist:
+  # Benign infrastructure: still reported, but never used to build detection rules.
+  domains:
+    - microsoft.com
+    - windowsupdate.com
+    - windows.com
+    - msftncsi.com
+    - msftconnecttest.com
+    - live.com
+    - live.net
+    - office.com
+    - office.net
+    - office365.com
+    - microsoftonline.com
+    - msn.com
+    - bing.com
+    - bing.net
+    - msedge.net
+    - azureedge.net
+    - azurefd.net
+    - trafficmanager.net
+    - akamaitechnologies.com
+    - akamaiedge.net
+    - akamai.net
+    - edgekey.net
+    - edgesuite.net
+    - digicert.com
+    - verisign.com
+    - sectigo.com
+    - globalsign.com
+    - lencr.org
+    - letsencrypt.org
+    - entrust.net
+    - gstatic.com
+    - googleapis.com
+    - google.com
+    - apple.com
+    - icloud.com
+    - mozilla.org
+    - mozilla.net
+    - mozilla.com
+    - firefox.com
+    - adobe.com
+    - onedrive.com
+    - skype.com
+    - xboxlive.com
+    - nvidia.com
+    - aka.ms
+    - sfx.ms
+    - s-microsoft.com
+    - visualstudio.com
+    - vscode-cdn.net
+    - wpad
+    - local
+    - localhost
+    - in-addr.arpa
+    - ip6.arpa
+  ips:
+    - 0.0.0.0
+    - 127.0.0.1
+    - 255.255.255.255
+    - 8.8.8.8
+    - 8.8.4.4
+    - 1.1.1.1
+    - 1.0.0.1
+    - 9.9.9.9
+    - 208.67.222.222
+    - 208.67.220.220
+  # Processes whose activity is never attributed to the sample.
+  processes:
+    - MsMpEng.exe
+    - MpCmdRun.exe
+    - NisSrv.exe
+    - SearchIndexer.exe
+    - SearchProtocolHost.exe
+    - SearchFilterHost.exe
+    - OneDrive.exe
+    - msedge.exe
+    - msedgewebview2.exe
+    - chrome.exe
+    - firefox.exe
+    - Teams.exe
+    - ms-teams.exe
+    - Sysmon.exe
+    - Sysmon64.exe
+    - dumpcap.exe
+    - tshark.exe
+    - Wireshark.exe
+    - pktmon.exe
+    - Procmon.exe
+    - Procmon64.exe
+    - ADAPT.exe
+    - adapt-cli.exe
+  # Regular expressions (case-insensitive) for registry keys that change constantly.
+  registry_noise:
+    - '\\Explorer\\(UserAssist|RecentDocs|ComDlg32|FeatureUsage|SessionInfo|StartPage2?|Bags|BagMRU|TypedPaths|WordWheelQuery|MountPoints2|CIDSizeMRU|StuckRects3|MMStuckRects3|TaskbarItemsCache|RunMRU|Streams|ShellNoRoam|BitBucket)'
+    - '\\Shell\\(Bags|BagMRU|MuiCache)'
+    - '\\Local Settings\\(MuiCache|Software\\Microsoft\\Windows\\Shell)'
+    - '\\CurrentVersion\\(CloudStore|Notifications|PushNotifications|Search|SettingSync|CapabilityAccessManager|Diagnostics|Privacy|BackgroundAccessApplications|AppHost|ActionCenter|Holographic|DeliveryOptimization|WindowsUpdate|Component Based Servicing|WINEVT|Group Policy|Authentication\\LogonUI|Store|ContentDeliveryManager|Lock Screen|AppModel|Shell Extensions\\Cached|Internet Settings\\(Cache|5\.0\\Cache|Wpad))'
+    - '\\AppCompatFlags\\(Compatibility Assistant|CIT|Explorer|InstalledSDB)'
+    - '\\Microsoft\\Tracing\\'
+    - '\\Microsoft\\Cryptography\\(RNG|Providers\\Trust)'
+    - '\\SystemCertificates\\(AuthRoot\\AutoUpdate|Disallowed\\Certificates)'
+    - '\\Services\\bam\\'
+    - '\\Services\\Tcpip6?\\Parameters\\Interfaces\\'
+    - '\\Services\\(W32Time|WinDefend|wscsvc|Dnscache\\Parameters\\Probe)'
+    - '\\Control\\(DeviceClasses|Session Manager\\Power|WMI\\Autologger)'
+    - '\\Enum\\'
+    - '\\Microsoft\\Windows Defender'
+    - '\\Microsoft\\(IdentityCRL|OneDrive|Edge|EdgeUpdate|EdgeWebView|Office\\[0-9.]+\\Common\\(Roaming|Experiment|ClientTelemetry))'
+    - '\\Google\\Update'
+    - '\\Microsoft\\(DirectInput|Direct3D|InputPersonalization|Speech_OneCore|Input\\TypingInsights)'
+    - '\\Microsoft\\Windows NT\\CurrentVersion\\(Prefetcher|Superfetch|Winlogon\\(AutoLogonChecked)|NetworkList\\Nla\\Cache)'
+    - '\\Microsoft\\Windows\\Windows Error Reporting'
+    - '\\Microsoft\\SQMClient'
+    - '\\Microsoft\\Windows\\CurrentVersion\\Explorer\\(HideDesktopIcons|Advanced\\TaskbarState|Ribbon|Discardable)'
+  # Regular expressions (case-insensitive) for file paths that change constantly.
+  file_noise:
+    - '\\AppData\\Local\\Microsoft\\Windows\\(INetCache|WebCache|Explorer|Notifications|Caches|History|ActionCenterCache|SettingSync|Shell|1033|PowerShell\\StartupProfileData)'
+    - '\\AppData\\Local\\Microsoft\\(Edge|Copilot|OneDrive|Office|Teams|Olk|CLR_v[0-9.]+\\UsageLogs|Windows\\Burn|GameDVR|input|Feeds|TokenBroker|IdentityCache|Vault)'
+    - '\\AppData\\Local\\(Google|Mozilla|BraveSoftware|Opera Software|Packages|D3DSCache|NVIDIA|NVIDIA Corporation|AMD|ConnectedDevicesPlatform|CrashDumps|Comms|Steam|Discord|Spotify)\\'
+    - '\\AppData\\Roaming\\(Mozilla\\Firefox\\Profiles|Microsoft\\Windows\\Recent|Microsoft\\Office\\Recent|Code\\|Microsoft\\Teams|Spotify|discord|Microsoft\\Windows\\PowerShell\\PSReadLine)'
+    - '\\AppData\\LocalLow\\Microsoft\\CryptnetUrlCache\\'
+    - '\\OneDrive( - [^\\]+)?\\(\.[0-9A-F]{4,}|desktop\.ini$|~\$)'
+    - '^[A-Za-z]:\\Windows\\(Prefetch|Logs|SoftwareDistribution|ServiceProfiles|ServiceState|WinSxS|Temp\\(MpCmdRun|MpSigStub)|System32\\(winevt|LogFiles|sru|wbem\\Repository|config|Tasks\\Microsoft|SleepStudy|WDI|catroot2?|DriverStore)|SysWOW64\\config|appcompat|bcastdvr|INF\\setupapi)'
+    - '^[A-Za-z]:\\ProgramData\\(Microsoft\\(Windows Defender|Diagnosis|Windows\\WER|Search|Network\\Downloader|Windows\\DeviceMetadataCache|Windows\\AppRepository|EdgeUpdate|Windows\\ClipSVC|Windows\\Caches)|NVIDIA|Packages|USOPrivate|USOShared)'
+    - '^[A-Za-z]:\\(\$Recycle\.Bin|System Volume Information|\$Extend|pagefile\.sys|swapfile\.sys|hiberfil\.sys|DumpStack\.log)'
+    - '\\(NTUSER|UsrClass)\.DAT'
+    - '\.(regtrans-ms|blf)$'
+    - '\\_MEI[0-9]+\\'
+    - '\\ADAPT_Staging\\[^\\]+\\[^\\]+\.(pf)$'
+    - '\\__PSScriptPolicyTest_[^\\]+\.psm?1$'
+    # Frida (API tracer) artefacts: helper executables extracted to %TEMP%\frida-<version>-<hash>\
+    # and the GLib D-Bus nonce file each Frida session leaves in %TEMP%
+    - '\\frida-[0-9]+(\.[0-9]+)+-[0-9a-f]{8,}\\'
+    - '\\gdbus-nonce-file-[A-Za-z0-9]+$'
+
+# -----------------------------------------------------------------------------
+# Plugin options live under plugins.<plugin name>.<option>. Every plugin
+# declares its own defaults (see the Settings dialog, or run
+# `adapt-cli plugins --json`), so only list the values you want to change.
+# Example overrides (uncomment in config.yaml):
+#
+# plugins:
+#   network:
+#     backend: auto              # auto | dumpcap | tshark | pktmon | none
+#     interface: auto
+#     max_pcap_mb: 200
+#   api_trace:
+#     trace_scripts: false       # also run script interpreters under Frida
+#   ghidra:
+#     enabled: true              # any plugin can be switched off with enabled: false
+#     timeout: 300
+#     max_file_mb: 25
+#   yara_rules:
+#     include_memory_rule: true  # ADAPT_mem_* rule from strings found in process memory
+#     use_imphash: true
+#   sigma_rules:
+#     categories: [process_creation, registry_set, file_event, dns_query]
+#     level_by_verdict: true     # rules.sigma.level is used for malicious samples only
+#   snort_rules:
+#     rule_kinds: [dns, http_host, http_uri, tls_sni]
+#     snort_config: 'C:\Snort\etc\snort.conf'   # used for 'snort -T' when Snort is installed
+# -----------------------------------------------------------------------------

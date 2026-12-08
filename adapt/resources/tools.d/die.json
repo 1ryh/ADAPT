@@ -1,0 +1,21 @@
+{
+  "name": "die",
+  "title": "Detect It Easy",
+  "description": "Compiler, linker, packer and protector detection with the Detect It Easy console (diec). Skipped when diec.exe is not installed.",
+  "executable": "diec.exe",
+  "search": [
+    "C:\\Tools\\die\\diec.exe",
+    "C:\\Tools\\die*\\diec.exe",
+    "C:\\Tools\\DetectItEasy*\\diec.exe",
+    "%ProgramFiles%\\DIE\\diec.exe",
+    "%ProgramFiles%\\Detect It Easy\\diec.exe",
+    "C:\\ProgramData\\chocolatey\\lib\\die\\tools\\diec.exe",
+    "C:\\ProgramData\\chocolatey\\lib\\die\\tools\\die*\\diec.exe",
+    "%USERPROFILE%\\Downloads\\die_*\\diec.exe"
+  ],
+  "args": ["-j", "{sample}"],
+  "timeout": 120,
+  "applies_to": ["pe_*", "elf", "macho", "msi", "archive", "iso", "jar", "office_ole", "unknown"],
+  "output": "json",
+  "enabled": true
+}

@@ -1,0 +1,20 @@
+{
+  "name": "exiftool",
+  "title": "ExifTool",
+  "description": "File metadata: PE version resources, Office / PDF document properties, LNK and image metadata. Skipped when ExifTool is not installed.",
+  "executable": "exiftool.exe",
+  "search": [
+    "C:\\Tools\\exiftool\\exiftool.exe",
+    "C:\\Tools\\exiftool*\\exiftool.exe",
+    "C:\\Tools\\exiftool*\\exiftool(-k).exe",
+    "%ProgramFiles%\\ExifTool\\ExifTool.exe",
+    "%LOCALAPPDATA%\\Programs\\ExifTool\\ExifTool.exe",
+    "C:\\ProgramData\\chocolatey\\bin\\exiftool.exe",
+    "C:\\ProgramData\\chocolatey\\lib\\exiftool\\tools\\exiftool*.exe"
+  ],
+  "args": ["-j", "-G", "{sample}"],
+  "timeout": 60,
+  "applies_to": [],
+  "output": "json",
+  "enabled": true
+}

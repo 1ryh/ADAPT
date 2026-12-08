@@ -1,0 +1,71 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set s = r.sample %}
+{% set verdict = r.verdict|verdict_cls %}
+{% set net = v.network() %}
+<div class="cards">
+<div class="card"><div class="label">Verdict</div><div class="big"><span class="badge big verdict-{{ verdict }}">{{ verdict }}</span></div>
+<div class="label" style="margin-top:6px">Score</div><div><span class="big">{{ r.score|score_pct }}</span> / 100</div>
+<div class="meter"><span class="fill verdict-{{ verdict }}" style="width:{{ r.score|score_pct }}%"></span></div></div>
+<div class="card"><div class="label">Findings</div><div class="big">{{ r.findings|length }}</div>
+<div class="sevcounts">{% for name, n in v.severity_counts() %}<span class="badge sev-{{ name }}">{{ n }} {{ name }}</span>{% endfor %}</div></div>
+<div class="card"><div class="label">IOCs</div><div class="big">{{ r.iocs|rejectattr("whitelisted")|list|length }}</div><div class="muted small">{{ r.iocs|selectattr("whitelisted")|list|length }} whitelisted</div></div>
+<div class="card"><div class="label">Processes</div><div class="big">{{ r.processes|length }}</div><div class="muted small">{{ r.commands|length }} commands</div></div>
+<div class="card"><div class="label">Network</div><div class="big">{{ net.total }}</div><div class="muted small">{{ net.dns|length }} DNS / {{ net.http|length }} HTTP / {{ net.connections|length }} conn.</div></div>
+<div class="card"><div class="label">Rules</div><div class="big">{{ r.rules|length }}</div><div class="muted small">{{ r.errors|length }} errors</div></div>
+</div>
+{% if r.warnings %}
+<h3>Warnings</h3>
+<ul class="warnings">
+{% for w in r.warnings %}<li>{{ w }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if v.severity_counts() %}
+<h3>Top findings</h3>
+<ul>
+{% for f in v.findings()[:5] %}<li>{{ m.sev_badge(f.severity) }} <a href="#findings">{{ f.name }}</a>{% if f.mitre %} {{ m.mitre_links(f.mitre) }}{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+<div class="grid2">
+<div>
+<h3>Sample</h3>
+{{ m.kv_rows([("Name", s.name), ("Original path", s.path), ("Size", (s.size|hsize ~ " (" ~ s.size ~ " bytes)") if s.size else ""),
+  ("File type", s.file_type), ("Category", s.category), ("MIME type", s.mime), ("Extension", s.extension),
+  ("Staged copy", s.staged_path)]) }}
+<h3>Hashes</h3>
+{% set hashes = v.hashes() %}
+{% if hashes %}
+<table class="kv hashes">
+{% for label, val in hashes %}<tr><th>{{ label }}</th><td><code>{{ val }}</code>{{ m.copy_btn(val) }}</td></tr>
+{% endfor %}
+</table>
+{% else %}{{ m.empty("No hashes available.") }}{% endif %}
+</div>
+<div>
+<h3>Environment</h3>
+{% set env_rows = v.environment() %}
+{% if env_rows %}{{ m.kv_rows(env_rows) }}{% else %}{{ m.empty("No host information recorded.") }}{% endif %}
+<h3>Execution</h3>
+{% set ex = v.execution() %}
+{% if ex.rows %}{{ m.kv_rows(ex.rows) }}
+{% elif ex.skipped %}<p class="muted">Dynamic analysis was skipped: {{ ex.skipped }}</p>
+{% else %}<p class="muted">The sample was not executed (static analysis only).</p>
+{% endif %}
+</div>
+<div>
+<h3>Analysis</h3>
+{{ m.kv_rows(v.analysis_info()) }}
+</div>
+<div>
+<h3>Output files</h3>
+{% set outs = v.output_files() %}
+{% if outs %}
+<ul>
+{% for o in outs %}<li><a href="{{ o.href }}">{{ o.name }}</a> <span class="muted">- {{ o.label }}</span></li>
+{% endfor %}
+{% if net.pcaps %}{% for p in net.pcaps %}<li>{{ m.link(p.path, p.name) }} <span class="muted">- packet capture</span></li>{% endfor %}{% endif %}
+</ul>
+{% else %}{{ m.empty("No other output files.") }}{% endif %}
+</div>
+</div>

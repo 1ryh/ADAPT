@@ -1,0 +1,24 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set items = r.errors %}
+{% if not items %}
+{{ m.empty("No errors were recorded.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, items|length) }}
+<div class="tw"><table class="data errors" id="{{ tid }}">
+<thead><tr><th>Plugin</th><th>Message</th><th>Details</th></tr></thead>
+<tbody>
+{% for e in items|cap(none, false) %}
+{% if e is mapping %}
+<tr>
+<td class="mono">{{ e.get("plugin") or e.get("source") or "" }}</td>
+<td>{{ (e.get("message") or e.get("error") or "")|trunc_text(4000) }}</td>
+<td>{% set extra = e.get("details") or e.get("traceback") %}{% if extra %}<details><summary class="small">Details</summary><pre class="cell">{{ (extra if extra is string else extra|pjson)|trunc_text(20000) }}</pre></details>{% endif %}</td>
+</tr>
+{% else %}
+<tr><td></td><td>{{ e|trunc_text(4000) }}</td><td></td></tr>
+{% endif %}
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(items|length) }}
+{% endif %}

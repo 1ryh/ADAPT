@@ -1,0 +1,34 @@
+# ADAPT - Automated Dynamic Analysis & Profiling Toolkit
+# Python 3.11+ (developed and built with CPython 3.13, Windows x64)
+#
+#   python -m venv .venv
+#   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# Versions are the ones the project was built and tested with; newer
+# minor versions are expected to work.
+
+# --- GUI -------------------------------------------------------------------
+PySide6-Essentials>=6.6,<7          # tested 6.12.1
+
+# --- Windows integration / monitoring ----------------------------------------
+pywin32>=306                        # tested 312  (event log, services, COM, tokens)
+psutil>=5.9                         # tested 7.2.2 (process tree, connections)
+watchdog>=4.0                       # tested 7.1.1 (filesystem monitor)
+Pillow>=10.0                        # tested 13.0.0 (screenshots)
+frida>=16.0                         # tested 17.31.0 (API tracing - optional at runtime)
+
+# --- Static analysis ---------------------------------------------------------
+pefile>=2023.2.7                    # tested 2024.8.26
+yara-python>=4.3                    # tested 4.5.4
+ppdeep>=20200505                    # pure-python ssdeep (fuzzy hash)
+
+# --- Network -----------------------------------------------------------------
+dpkt>=1.9.8                         # pcap / pcapng parsing
+
+# --- Rules / reports / config ------------------------------------------------
+PyYAML>=6.0                         # tested 6.0.4
+Jinja2>=3.1                         # tested 3.1.6 (HTML report)
+pySigma>=0.11                       # tested 2.4.0 (Sigma rule validation - optional)
+
+# --- Build -------------------------------------------------------------------
+pyinstaller>=6.0                    # tested 6.22.3

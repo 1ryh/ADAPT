@@ -1,0 +1,4210 @@
+# ADAPT common strings whitelist
+#
+# Compiler, runtime and framework boilerplate, plus other strings that occur
+# in so much benign software that they are useless (or harmful) as YARA rule
+# strings. The YARA rule generator and the static strings plugin drop
+# extracted strings that match an entry.
+#
+# Format
+#   * one string per line, compared case-insensitively against the whole
+#     extracted string after trimming surrounding whitespace;
+#   * lines starting with '#' are comments, blank lines are ignored;
+#   * entries cannot start with '#' (the .NET metadata stream names #Strings,
+#     #Blob, #GUID, #US and #~ are handled in code);
+#   * keep entries specific: an entry must never be a fragment that also
+#     occurs inside meaningful indicators (registry persistence keys, URLs,
+#     file paths, ...). Rule generators may also treat a long entry (10+
+#     characters) as matching a slightly longer string that contains it,
+#     e.g. "!This program cannot be run in DOS mode.$".
+#
+# The YARA generator additionally ignores (in code): api-ms-win-*/ext-ms-win-*
+# API set names, MSVC RTTI names of std/ATL/Concurrency classes, ANSI/wide
+# (A/W/ExA/ExW) variants of the API names below, trailing DER length bytes
+# of certificate strings ("Microsoft Corporation1") and low-diversity strings
+# such as "AAAAAAAA" or "--------".
+
+# ---------------------------------------------------------------- PE / DOS stub
+This program cannot be run in DOS mode.
+This program cannot be run in DOS mode
+!This program cannot be run in DOS mode.
+This program must be run under Win32
+This program must be run under Win64
+This program requires Microsoft Windows.
+
+# ---------------------------------------------------------------- section names
+.text
+.rdata
+.data
+.pdata
+.rsrc
+.reloc
+.idata
+.edata
+.tls
+.bss
+.CRT
+.gfids
+.giats
+.00cfg
+.didat
+.xdata
+.orpc
+.textbss
+.msvcjmc
+.retplne
+.voltbl
+.fptable
+.sxdata
+.itext
+.sdata
+.debug
+.drectve
+.eh_frame
+.eh_fram
+.rodata
+.buildid
+.stab
+.stabstr
+.ndata
+.debug_info
+.debug_abbrev
+.debug_line
+.debug_str
+.debug_aranges
+.debug_ranges
+.debug_frame
+.debug_loc
+.gnu_debuglink
+CODE
+DATA
+BSS
+UPX0
+UPX1
+UPX2
+UPX!
+
+# ---------------------------------------------------------------- MSVC CRT messages
+Runtime Error!
+Runtime Error!  Program:
+<program name unknown>
+Microsoft Visual C++ Runtime Library
+Microsoft Visual C++ Runtime Library  Program:
+Assertion failed!
+Assertion failed:
+Debug Assertion Failed!
+Debug Error!
+Debug %s!
+(Press Retry to debug the application)
+This application has requested the Runtime to terminate it in an unusual way.
+Please contact the application's support team for more information.
+- abnormal program termination
+- floating point support not loaded
+- unable to initialize heap
+- not enough space for lowio initialization
+- not enough space for stdio initialization
+- not enough space for thread data
+- not enough space for _onexit/atexit table
+- not enough space for environment
+- not enough space for arguments
+- not enough space for locale information
+- pure virtual function call
+- unable to open console device
+- unexpected heap error
+- unexpected multithread lock error
+- CRT not initialized
+- Attempt to initialize the CRT more than once.
+- Attempt to initialize the CRT more than once.This indicates a bug in your application.
+- Attempt to use MSIL code from this assembly during native code initialization
+- inconsistent onexit begin-end variables
+- An application has made an attempt to load the C runtime library incorrectly.
+This indicates a bug in your application.
+Please contact the application's support team for more information.
+Please refer to the documentation for more information.
+Stack around the variable '
+' was corrupted.
+The variable '
+' is being used without being initialized.
+Run-Time Check Failure #%d - %s
+Stack pointer corruption
+Cast to smaller type causing loss of data
+Stack memory corruption
+Local variable used before initialization
+Stack memory around _alloca corrupted
+Unknown Runtime Check Error
+Unknown Filename
+Unknown Module Name
+Run-Time Check Failure #%d - %s
+Stack corrupted near unknown variable
+A variable is being used without being initialized.
+The value of ESP was not properly saved across a function call.  This is usually a result of calling a function declared with one calling convention with a function pointer declared with a different calling convention.
+A cast to a smaller data type has caused a loss of data.  If this was intentional, you should mask the source of the cast with the appropriate bitmask.  For example:
+bad allocation
+bad array new length
+bad cast
+bad exception
+bad function call
+bad locale name
+bad typeid
+bad weak ptr
+bad optional access
+bad variant access
+Bad dynamic_cast!
+Unknown exception
+unknown error
+string too long
+invalid string position
+invalid argument
+invalid vector<T> subscript
+invalid vector subscript
+invalid map<K, T> key
+vector<T> too long
+vector too long
+vector<bool> too long
+map/set<T> too long
+map/set too long
+list<T> too long
+list too long
+deque<T> too long
+deque too long
+invalid hash bucket count
+unordered_map/set too long
+basic_string::_M_construct null not valid
+ios_base::badbit set
+ios_base::failbit set
+ios_base::eofbit set
+iostream stream error
+iostream
+generic
+system
+Access violation - no RTTI data!
+Attempted a typeid of NULL pointer!
+Attempted a typeid of nullptr pointer!
+std::exception: %s
+mutex lock failed
+resource deadlock would occur
+device or resource busy
+operation not permitted
+# std::errc / generic error category messages
+address family not supported
+address in use
+address not available
+already connected
+argument list too long
+argument out of domain
+bad address
+bad file descriptor
+bad message
+broken pipe
+connection aborted
+connection already in progress
+connection refused
+connection reset
+cross device link
+destination address required
+directory not empty
+executable format error
+file exists
+file too large
+filename too long
+function not supported
+host unreachable
+identifier removed
+illegal byte sequence
+inappropriate io control operation
+interrupted
+invalid seek
+io error
+is a directory
+message size
+network down
+network reset
+network unreachable
+no buffer space
+no child process
+no link
+no lock available
+no message available
+no message
+no protocol option
+no space on device
+no stream resources
+no such device or address
+no such device
+no such file or directory
+no such process
+not a directory
+not a socket
+not a stream
+not connected
+not enough memory
+not supported
+operation canceled
+operation in progress
+operation not supported
+operation would block
+owner dead
+permission denied
+protocol error
+protocol not supported
+read only file system
+resource unavailable try again
+result out of range
+state not recoverable
+stream timeout
+text file busy
+timed out
+too many files open in system
+too many files open
+too many links
+too many symbolic link levels
+value too large
+wrong protocol type
+# C runtime strerror() texts
+No error
+Operation not permitted
+No such file or directory
+No such process
+Interrupted function call
+Input/output error
+No such device or address
+Arg list too long
+Exec format error
+Bad file descriptor
+No child processes
+Resource temporarily unavailable
+Not enough space
+Permission denied
+Bad address
+Unknown error
+Resource device
+File exists
+Improper link
+No such device
+Not a directory
+Is a directory
+Invalid argument
+Too many open files in system
+Too many open files
+Inappropriate I/O control operation
+File too large
+No space left on device
+Invalid seek
+Read-only file system
+Too many links
+Broken pipe
+Domain error
+Result too large
+Resource deadlock avoided
+Filename too long
+No locks available
+Function not implemented
+Directory not empty
+Illegal byte sequence
+# floating point / math
+1#INF
+1#QNAN
+1#SNAN
+1#IND
+-1#IND
+nan(ind)
+nan(snan)
+INFINITY
+infinity
+e+000
+_matherr(): %s in %s(%g, %g)  (retval=%g)
+Argument domain error (DOMAIN)
+Argument singularity (SIGN)
+Overflow range error (OVERFLOW)
+The result is too small to be represented (UNDERFLOW)
+Total loss of significance (TLOSS)
+Partial loss of significance (PLOSS)
+floating point not loaded
+floating-point support not loaded
+
+# ---------------------------------------------------------------- MSVC name undecorator
+__based(
+__cdecl
+__pascal
+__stdcall
+__thiscall
+__fastcall
+__vectorcall
+__clrcall
+__eabi
+__swift_1
+__swift_2
+__swift_3
+__ptr64
+__restrict
+__unaligned
+restrict(
+operator
+operator co_await
+operator<=>
+`vftable'
+`vbtable'
+`vcall'
+`typeof'
+`local static guard'
+`string'
+`vbase destructor'
+`vector deleting destructor'
+`default constructor closure'
+`scalar deleting destructor'
+`vector constructor iterator'
+`vector destructor iterator'
+`vector vbase constructor iterator'
+`virtual displacement map'
+`eh vector constructor iterator'
+`eh vector destructor iterator'
+`eh vector vbase constructor iterator'
+`copy constructor closure'
+`udt returning'
+`local vftable'
+`local vftable constructor closure'
+`placement delete closure'
+`placement delete[] closure'
+`managed vector constructor iterator'
+`managed vector destructor iterator'
+`eh vector copy constructor iterator'
+`eh vector vbase copy constructor iterator'
+`dynamic initializer for '
+`dynamic atexit destructor for '
+`vector copy constructor iterator'
+`vector vbase copy constructor iterator'
+`managed vector copy constructor iterator'
+`local static thread guard'
+`anonymous namespace'
+`non-type-template-parameter
+`template-parameter
+`generic-type-
+`template-type-parameter-
+' Type Descriptor'
+ Type Descriptor'
+ Base Class Descriptor at (
+ Base Class Array'
+ Class Hierarchy Descriptor'
+ Complete Object Locator'
+ delete[]
+ new[]
+ delete
+ new
+NULL
+ throw(
+ volatile
+ const
+signed
+unsigned
+<ellipsis>
+void
+char
+short
+long
+float
+double
+bool
+int64
+__int64
+__int128
+__int8
+__int16
+__int32
+wchar_t
+char8_t
+char16_t
+char32_t
+nullptr
+std::nullptr_t
+# MSVC RTTI names of standard library classes
+.?AVtype_info@@
+.?AVbad_alloc@std@@
+.?AVexception@std@@
+.?AVbad_array_new_length@std@@
+.?AVlogic_error@std@@
+.?AVlength_error@std@@
+.?AVout_of_range@std@@
+.?AVruntime_error@std@@
+.?AVbad_cast@std@@
+.?AVbad_exception@std@@
+.?AVbad_typeid@std@@
+.?AV__non_rtti_object@std@@
+.?AVsystem_error@std@@
+.?AV_System_error@std@@
+.?AVerror_category@std@@
+.?AV_Generic_error_category@std@@
+.?AV_System_error_category@std@@
+.?AV_Iostream_error_category@std@@
+.?AV_Iostream_error_category2@std@@
+.?AVfailure@ios_base@std@@
+.?AVbad_function_call@std@@
+.?AVinvalid_argument@std@@
+.?AVrange_error@std@@
+.?AVoverflow_error@std@@
+.?AVunderflow_error@std@@
+.?AVdomain_error@std@@
+.?AVregex_error@std@@
+.?AVbad_weak_ptr@std@@
+.?AV_Ref_count_base@std@@
+.?AVnested_exception@std@@
+.?AVfuture_error@std@@
+.?AV_Future_error_category2@std@@
+.?AVbad_optional_access@std@@
+.?AVbad_variant_access@std@@
+.?AVbad_any_cast@std@@
+.?AVios_base@std@@
+.?AV?$_Iosb@H@std@@
+.?AVfacet@locale@std@@
+.?AV_Facet_base@std@@
+.?AU_Crt_new_delete@std@@
+.?AVcodecvt_base@std@@
+.?AUctype_base@std@@
+.?AV_Locimp@locale@std@@
+.?AV?$ctype@D@std@@
+.?AV?$ctype@_W@std@@
+.?AV?$numpunct@D@std@@
+.?AV?$numpunct@_W@std@@
+.?AV?$codecvt@DDU_Mbstatet@@@std@@
+.?AV?$codecvt@_WDU_Mbstatet@@@std@@
+.?AV?$basic_ios@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_ios@_WU?$char_traits@_W@std@@@std@@
+.?AV?$basic_ostream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_istream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_iostream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_streambuf@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_filebuf@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_ofstream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_ifstream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_fstream@DU?$char_traits@D@std@@@std@@
+.?AV?$basic_stringbuf@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$basic_ostringstream@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$basic_istringstream@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$basic_stringstream@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@
+.?AV?$num_put@DV?$ostreambuf_iterator@DU?$char_traits@D@std@@@std@@@std@@
+.?AV?$num_get@DV?$istreambuf_iterator@DU?$char_traits@D@std@@@std@@@std@@
+.?AVCAtlException@ATL@@
+.?AVCObject@@
+.?AVCCmdTarget@@
+.?AVCWnd@@
+.?AVCWinApp@@
+.?AVCWinThread@@
+.?AVCException@@
+.?AVCSimpleException@@
+.?AVCMemoryException@@
+.?AVCNotSupportedException@@
+.?AVCInvalidArgException@@
+.?AVCFileException@@
+.?AVCArchiveException@@
+.?AVCResourceException@@
+.?AVCUserException@@
+.?AVCOleException@@
+.?AVCDialog@@
+.?AVCDialogEx@@
+.?AVCFrameWnd@@
+.?AVCDocument@@
+.?AVCView@@
+
+# ---------------------------------------------------------------- C runtime imports
+__getmainargs
+__wgetmainargs
+__set_app_type
+__setusermatherr
+__p__environ
+__p__wenviron
+__p__fmode
+__p__commode
+__p___argc
+__p___argv
+__p___wargv
+__p___initenv
+__iob_func
+__acrt_iob_func
+__C_specific_handler
+__C_specific_handler_noexcept
+__CxxFrameHandler
+__CxxFrameHandler2
+__CxxFrameHandler3
+__CxxFrameHandler4
+__CppXcptFilter
+__dllonexit
+__RTDynamicCast
+__RTtypeid
+__RTCastToVoid
+__unDName
+__unDNameEx
+__uncaught_exception
+__uncaught_exceptions
+__processing_throw
+__current_exception
+__current_exception_context
+__std_terminate
+__std_exception_copy
+__std_exception_destroy
+__std_type_info_destroy_list
+__std_type_info_compare
+__std_type_info_name
+__std_type_info_hash
+__stdio_common_vfprintf
+__stdio_common_vfwprintf
+__stdio_common_vsprintf
+__stdio_common_vswprintf
+__stdio_common_vsprintf_s
+__stdio_common_vswprintf_s
+__stdio_common_vsnprintf_s
+__stdio_common_vsnwprintf_s
+__stdio_common_vsscanf
+__stdio_common_vswscanf
+__stdio_common_vfscanf
+__ExceptionPtrCreate
+__ExceptionPtrDestroy
+__ExceptionPtrCopy
+__ExceptionPtrAssign
+__ExceptionPtrRethrow
+__ExceptionPtrCurrentException
+__ExceptionPtrToBool
+__ExceptionPtrSwap
+__ExceptionPtrCompare
+__ExceptionPtrCopyException
+__security_check_cookie
+__security_init_cookie
+__security_cookie
+__report_gsfailure
+__GSHandlerCheck
+__GSHandlerCheck_EH
+__GSHandlerCheck_EH4
+__chkstk
+___chkstk_ms
+__alloca_probe
+__intrinsic_setjmp
+__intrinsic_setjmpex
+__telemetry_main_invoke_trigger
+__telemetry_main_return_trigger
+__vcrt_InitializeCriticalSectionEx
+__vcrt_GetModuleFileNameW
+__vcrt_GetModuleHandleW
+__vcrt_LoadLibraryExW
+__scrt_common_main
+__scrt_is_ucrt_dll_in_use
+_CxxThrowException
+_XcptFilter
+_amsg_exit
+_acmdln
+_wcmdln
+_cexit
+_c_exit
+_exit
+_fmode
+_commode
+_initterm
+_initterm_e
+_onexit
+_lock
+_unlock
+_lock_file
+_unlock_file
+_controlfp
+_controlfp_s
+_configthreadlocale
+_crt_atexit
+_crt_at_quick_exit
+_register_onexit_function
+_initialize_onexit_table
+_execute_onexit_table
+_seh_filter_exe
+_seh_filter_dll
+_set_app_type
+_set_fmode
+_set_new_mode
+_set_invalid_parameter_handler
+_set_purecall_handler
+_configure_narrow_argv
+_configure_wide_argv
+_initialize_narrow_environment
+_initialize_wide_environment
+_get_initial_narrow_environment
+_get_initial_wide_environment
+_get_narrow_winmain_command_line
+_get_wide_winmain_command_line
+_register_thread_local_exe_atexit_callback
+_purecall
+_invalid_parameter_noinfo
+_invalid_parameter_noinfo_noreturn
+_callnewh
+_errno
+_beginthread
+_beginthreadex
+_endthread
+_endthreadex
+_ismbblead
+_ismbbtrail
+_mbsinc
+_mbsnbcpy
+_snprintf
+_snwprintf
+_snprintf_s
+_vsnprintf
+_vsnwprintf
+_vsnprintf_s
+_vscprintf
+_vscwprintf
+_stricmp
+_strnicmp
+_wcsicmp
+_wcsnicmp
+_strdup
+_wcsdup
+_itoa
+_itow
+_ltoa
+_ultoa
+_i64toa
+_ui64toa
+_atoi64
+_wtoi
+_wtol
+_wtoi64
+_time64
+_localtime64
+_gmtime64
+_mktime64
+_ftime64
+_fstat64
+_stat64
+_wfopen
+_wfopen_s
+_fileno
+_setmode
+_get_osfhandle
+_open_osfhandle
+_close
+_read
+_write
+_lseek
+_lseeki64
+_isatty
+_getpid
+_access
+_waccess
+_unlink
+_wunlink
+_mkdir
+_wmkdir
+_rmdir
+_getcwd
+_wgetcwd
+_chdir
+_fullpath
+_wfullpath
+_splitpath
+_wsplitpath
+_makepath
+_wmakepath
+_getch
+_kbhit
+_putch
+_strlwr
+_strupr
+_wcslwr
+_wcsupr
+_aligned_malloc
+_aligned_free
+_msize
+_expand
+_recalloc
+_heapchk
+_query_new_handler
+_set_new_handler
+_crtheap
+_except_handler3
+_except_handler4
+_except_handler4_common
+_local_unwind2
+_local_unwind4
+_global_unwind2
+_abnormal_termination
+_setjmp3
+_longjmp
+_ftol
+_ftol2
+_ftol2_sse
+_allmul
+_alldiv
+_allrem
+_aulldiv
+_aullrem
+_allshl
+_allshr
+_aullshr
+_CIfmod
+_CIpow
+_CIsqrt
+_CIlog
+_CIexp
+_CIsin
+_CIcos
+_adjust_fdiv
+_wassert
+_assert
+_fpreset
+_fpclass
+_isnan
+_finite
+_hypot
+_copysign
+abort
+atexit
+calloc
+exit
+fclose
+fflush
+fgets
+fopen
+fopen_s
+fprintf
+fputc
+fputs
+fread
+free
+fseek
+ftell
+fwrite
+getenv
+isalnum
+isalpha
+isdigit
+islower
+isprint
+isspace
+isupper
+isxdigit
+localeconv
+localtime
+malloc
+memchr
+memcmp
+memcpy
+memcpy_s
+memmove
+memmove_s
+memset
+printf
+putchar
+puts
+qsort
+bsearch
+realloc
+setlocale
+setvbuf
+signal
+sprintf
+sprintf_s
+sscanf
+strcat
+strcat_s
+strchr
+strcmp
+strcpy
+strcpy_s
+strerror
+strftime
+strlen
+strncat
+strncmp
+strncpy
+strncpy_s
+strnlen
+strrchr
+strstr
+strtod
+strtok
+strtok_s
+strtol
+strtoul
+strtoull
+swprintf
+swprintf_s
+terminate
+tolower
+toupper
+towlower
+towupper
+ungetc
+vfprintf
+vsprintf
+vsprintf_s
+vswprintf
+wcscat
+wcscat_s
+wcschr
+wcscmp
+wcscpy
+wcscpy_s
+wcslen
+wcsncmp
+wcsncpy
+wcsncpy_s
+wcsnlen
+wcsrchr
+wcsstr
+wcstol
+wcstoul
+wcstombs
+mbstowcs
+wprintf
+fwprintf
+iswalpha
+iswdigit
+iswspace
+iswxdigit
+ceil
+floor
+fmod
+frexp
+ldexp
+modf
+sqrt
+atof
+atoi
+atol
+rand
+srand
+time
+clock
+difftime
+mktime
+gmtime
+asctime
+ctime
+operator new
+operator delete
+
+# ---------------------------------------------------------------- runtime / system DLL names
+KERNEL32.dll
+KERNEL32
+KERNELBASE.dll
+NTDLL.DLL
+ntdll
+USER32.dll
+GDI32.dll
+GDIPLUS.dll
+ADVAPI32.dll
+SHELL32.dll
+SHLWAPI.dll
+OLE32.dll
+OLEAUT32.dll
+OLEACC.dll
+OLEDLG.dll
+COMCTL32.dll
+COMDLG32.dll
+COMBASE.dll
+RPCRT4.dll
+WS2_32.dll
+WSOCK32.dll
+MSWSOCK.dll
+WININET.dll
+WINHTTP.dll
+URLMON.dll
+CRYPT32.dll
+CRYPTBASE.dll
+CRYPTSP.dll
+BCRYPT.dll
+NCRYPT.dll
+SECUR32.dll
+SSPICLI.dll
+SECHOST.dll
+VERSION.dll
+WINMM.dll
+IMM32.dll
+UXTHEME.dll
+DWMAPI.dll
+SETUPAPI.dll
+CFGMGR32.dll
+PSAPI.DLL
+IPHLPAPI.DLL
+NETAPI32.dll
+USERENV.dll
+WTSAPI32.dll
+DBGHELP.dll
+IMAGEHLP.dll
+WINTRUST.dll
+MPR.dll
+WINSPOOL.DRV
+PROPSYS.dll
+POWRPROF.dll
+CABINET.dll
+DNSAPI.dll
+MSIMG32.dll
+MSASN1.dll
+D3D9.dll
+D3D11.dll
+D3D12.dll
+DXGI.dll
+OPENGL32.dll
+GLU32.dll
+HID.DLL
+WLDAP32.dll
+CREDUI.dll
+MSI.dll
+SHCORE.dll
+NORMALIZ.dll
+WEVTAPI.dll
+PDH.dll
+TDH.dll
+AUTHZ.dll
+NTDSAPI.dll
+ACTIVEDS.dll
+WINSTA.dll
+DWRITE.dll
+D2D1.dll
+WINDOWSCODECS.dll
+MSCOREE.DLL
+MSCOREEI.DLL
+CLR.DLL
+CLRJIT.DLL
+MSCORLIB.DLL
+MSCORWKS.DLL
+MSVCRT.dll
+MSVCRT20.dll
+MSVCRT40.dll
+MSVCR70.dll
+MSVCR71.dll
+MSVCR80.dll
+MSVCR90.dll
+MSVCR100.dll
+MSVCR110.dll
+MSVCR120.dll
+MSVCR100D.dll
+MSVCR120D.dll
+MSVCP60.dll
+MSVCP70.dll
+MSVCP71.dll
+MSVCP80.dll
+MSVCP90.dll
+MSVCP100.dll
+MSVCP110.dll
+MSVCP120.dll
+MSVCP140.dll
+MSVCP140_1.dll
+MSVCP140_2.dll
+MSVCP140_ATOMIC_WAIT.dll
+MSVCP140_CODECVT_IDS.dll
+MSVCP140D.dll
+VCRUNTIME140.dll
+VCRUNTIME140_1.dll
+VCRUNTIME140D.dll
+VCRUNTIME140_1D.dll
+UCRTBASE.dll
+UCRTBASED.dll
+CONCRT140.dll
+VCOMP140.dll
+MFC42.DLL
+MFC71.DLL
+MFC80U.DLL
+MFC90U.DLL
+MFC100U.DLL
+MFC110U.DLL
+MFC120U.DLL
+MFC140U.DLL
+MFC140.DLL
+ATL.DLL
+ATL100.DLL
+MSVBVM50.DLL
+MSVBVM60.DLL
+VB40032.DLL
+RTL70.BPL
+VCL70.BPL
+BORLNDMM.DLL
+CC3250MT.DLL
+CC3260MT.DLL
+CC32140MT.DLL
+LIBGCC_S_DW2-1.DLL
+LIBGCC_S_SEH-1.DLL
+LIBGCC_S_SJLJ-1.DLL
+LIBSTDC++-6.DLL
+LIBWINPTHREAD-1.DLL
+MINGWM10.DLL
+CYGWIN1.DLL
+PYTHON3.DLL
+PYTHON27.DLL
+PYTHON36.DLL
+PYTHON37.DLL
+PYTHON38.DLL
+PYTHON39.DLL
+PYTHON310.DLL
+PYTHON311.DLL
+PYTHON312.DLL
+PYTHON313.DLL
+LIBCRYPTO-1_1.DLL
+LIBCRYPTO-1_1-X64.DLL
+LIBSSL-1_1.DLL
+LIBSSL-1_1-X64.DLL
+LIBCRYPTO-3.DLL
+LIBCRYPTO-3-X64.DLL
+LIBSSL-3.DLL
+LIBSSL-3-X64.DLL
+LIBFFI-7.DLL
+LIBFFI-8.DLL
+SQLITE3.DLL
+TCL86T.DLL
+TK86T.DLL
+ZLIB1.DLL
+QT5CORE.DLL
+QT5GUI.DLL
+QT5WIDGETS.DLL
+QT6CORE.DLL
+QT6GUI.DLL
+QT6WIDGETS.DLL
+
+# ---------------------------------------------------------------- common Win32 API names
+# (deliberately excludes APIs that are typical for injection, hooking or
+# downloading such as CreateRemoteThread, WriteProcessMemory, VirtualAllocEx,
+# SetWindowsHookEx and URLDownloadToFile)
+AcquireSRWLockExclusive
+AcquireSRWLockShared
+AddVectoredExceptionHandler
+AppPolicyGetProcessTerminationMethod
+AppPolicyGetThreadInitializationType
+AppPolicyGetShowDeveloperDiagnostic
+AppPolicyGetWindowingModel
+AreFileApisANSI
+Beep
+CloseHandle
+CloseThreadpoolTimer
+CloseThreadpoolWait
+CloseThreadpoolWork
+CompareFileTime
+CompareStringA
+CompareStringEx
+CompareStringW
+ConvertFiberToThread
+ConvertThreadToFiber
+CopyFileW
+CreateDirectoryW
+CreateEventA
+CreateEventExW
+CreateEventW
+CreateFiber
+CreateFileA
+CreateFileMappingW
+CreateFileW
+CreateMutexA
+CreateMutexW
+CreateSemaphoreExW
+CreateSemaphoreW
+CreateSymbolicLinkW
+CreateThread
+CreateThreadpoolTimer
+CreateThreadpoolWait
+CreateThreadpoolWork
+CreateTimerQueue
+CreateTimerQueueTimer
+DecodePointer
+DeleteCriticalSection
+DeleteFiber
+DeleteFileA
+DeleteFileW
+DeleteTimerQueueTimer
+DeviceIoControl
+DisableThreadLibraryCalls
+DuplicateHandle
+EncodePointer
+EnterCriticalSection
+EnumSystemLocalesA
+EnumSystemLocalesEx
+EnumSystemLocalesW
+ExitProcess
+ExitThread
+ExpandEnvironmentStringsA
+ExpandEnvironmentStringsW
+FileTimeToLocalFileTime
+FileTimeToSystemTime
+FindClose
+FindFirstFileA
+FindFirstFileExA
+FindFirstFileExW
+FindFirstFileW
+FindNextFileA
+FindNextFileW
+FindResourceA
+FindResourceExW
+FindResourceW
+FlsAlloc
+FlsFree
+FlsGetValue
+FlsSetValue
+FlushFileBuffers
+FlushInstructionCache
+FlushProcessWriteBuffers
+FormatMessageA
+FormatMessageW
+FreeConsole
+FreeEnvironmentStringsA
+FreeEnvironmentStringsW
+FreeLibrary
+FreeLibraryAndExitThread
+FreeLibraryWhenCallbackReturns
+FreeResource
+GetACP
+GetCPInfo
+GetCommandLineA
+GetCommandLineW
+GetComputerNameW
+GetConsoleCP
+GetConsoleMode
+GetConsoleOutputCP
+GetConsoleScreenBufferInfo
+GetConsoleWindow
+GetCurrentDirectoryA
+GetCurrentDirectoryW
+GetCurrentPackageId
+GetCurrentProcess
+GetCurrentProcessId
+GetCurrentProcessorNumber
+GetCurrentThread
+GetCurrentThreadId
+GetDateFormatA
+GetDateFormatEx
+GetDateFormatW
+GetDiskFreeSpaceExW
+GetDriveTypeA
+GetDriveTypeW
+GetEnvironmentStrings
+GetEnvironmentStringsW
+GetEnvironmentVariableA
+GetEnvironmentVariableW
+GetExitCodeProcess
+GetExitCodeThread
+GetFileAttributesA
+GetFileAttributesExA
+GetFileAttributesExW
+GetFileAttributesW
+GetFileInformationByHandle
+GetFileInformationByHandleEx
+GetFileSize
+GetFileSizeEx
+GetFileTime
+GetFileType
+GetFinalPathNameByHandleW
+GetFullPathNameA
+GetFullPathNameW
+GetLastError
+GetLocalTime
+GetLocaleInfoA
+GetLocaleInfoEx
+GetLocaleInfoW
+GetLogicalDrives
+GetLongPathNameW
+GetModuleFileNameA
+GetModuleFileNameW
+GetModuleHandleA
+GetModuleHandleExA
+GetModuleHandleExW
+GetModuleHandleW
+GetNativeSystemInfo
+GetOEMCP
+GetOverlappedResult
+GetProcAddress
+GetProcessAffinityMask
+GetProcessHeap
+GetProcessTimes
+GetQueuedCompletionStatus
+GetShortPathNameW
+GetStartupInfoA
+GetStartupInfoW
+GetStdHandle
+GetStringTypeA
+GetStringTypeExW
+GetStringTypeW
+GetSystemDirectoryA
+GetSystemDirectoryW
+GetSystemInfo
+GetSystemTime
+GetSystemTimeAsFileTime
+GetSystemTimePreciseAsFileTime
+GetSystemTimes
+GetSystemWindowsDirectoryW
+GetTempFileNameW
+GetTempPathA
+GetTempPathW
+GetThreadContext
+GetThreadLocale
+GetThreadPriority
+GetThreadTimes
+GetTickCount
+GetTickCount64
+GetTimeFormatA
+GetTimeFormatEx
+GetTimeFormatW
+GetTimeZoneInformation
+GetUserDefaultLCID
+GetUserDefaultLangID
+GetUserDefaultLocaleName
+GetUserDefaultUILanguage
+GetVersion
+GetVersionExA
+GetVersionExW
+GetVolumeInformationW
+GetWindowsDirectoryA
+GetWindowsDirectoryW
+GlobalAlloc
+GlobalFree
+GlobalLock
+GlobalMemoryStatusEx
+GlobalReAlloc
+GlobalSize
+GlobalUnlock
+HeapAlloc
+HeapCompact
+HeapCreate
+HeapDestroy
+HeapFree
+HeapLock
+HeapQueryInformation
+HeapReAlloc
+HeapSetInformation
+HeapSize
+HeapUnlock
+HeapValidate
+HeapWalk
+InitOnceBeginInitialize
+InitOnceComplete
+InitOnceExecuteOnce
+InitializeConditionVariable
+InitializeCriticalSection
+InitializeCriticalSectionAndSpinCount
+InitializeCriticalSectionEx
+InitializeSListHead
+InitializeSRWLock
+InterlockedCompareExchange
+InterlockedDecrement
+InterlockedExchange
+InterlockedExchangeAdd
+InterlockedFlushSList
+InterlockedIncrement
+InterlockedPopEntrySList
+InterlockedPushEntrySList
+IsBadReadPtr
+IsDBCSLeadByte
+IsDBCSLeadByteEx
+IsDebuggerPresent
+IsProcessorFeaturePresent
+IsValidCodePage
+IsValidLocale
+IsValidLocaleName
+IsWow64Process
+LCMapStringA
+LCMapStringEx
+LCMapStringW
+LeaveCriticalSection
+LoadLibraryA
+LoadLibraryExA
+LoadLibraryExW
+LoadLibraryW
+LoadResource
+LocalAlloc
+LocalFileTimeToFileTime
+LocalFree
+LocalReAlloc
+LocaleNameToLCID
+LockResource
+MapViewOfFile
+MoveFileExW
+MoveFileW
+MulDiv
+MultiByteToWideChar
+OpenEventW
+OpenMutexW
+OutputDebugStringA
+OutputDebugStringW
+PeekNamedPipe
+PostQueuedCompletionStatus
+QueryDepthSList
+QueryPerformanceCounter
+QueryPerformanceFrequency
+RaiseException
+ReadConsoleA
+ReadConsoleInputA
+ReadConsoleInputW
+ReadConsoleW
+ReadFile
+RegisterWaitForSingleObject
+ReleaseMutex
+ReleaseSRWLockExclusive
+ReleaseSRWLockShared
+ReleaseSemaphore
+RemoveDirectoryW
+RemoveVectoredExceptionHandler
+ResetEvent
+ResumeThread
+RtlCaptureContext
+RtlCaptureStackBackTrace
+RtlLookupFunctionEntry
+RtlPcToFileHeader
+RtlUnwind
+RtlUnwindEx
+RtlVirtualUnwind
+SearchPathW
+SetConsoleCtrlHandler
+SetConsoleMode
+SetConsoleTextAttribute
+SetCurrentDirectoryA
+SetCurrentDirectoryW
+SetDefaultDllDirectories
+SetDllDirectoryW
+SetEndOfFile
+SetEnvironmentVariableA
+SetEnvironmentVariableW
+SetErrorMode
+SetEvent
+SetFileAttributesW
+SetFileInformationByHandle
+SetFilePointer
+SetFilePointerEx
+SetFileTime
+SetHandleInformation
+SetLastError
+SetProcessAffinityMask
+SetStdHandle
+SetThreadAffinityMask
+SetThreadErrorMode
+SetThreadPriority
+SetThreadStackGuarantee
+SetThreadpoolTimer
+SetThreadpoolWait
+SetUnhandledExceptionFilter
+SetWaitableTimer
+SignalObjectAndWait
+SizeofResource
+Sleep
+SleepConditionVariableCS
+SleepConditionVariableSRW
+SleepEx
+SubmitThreadpoolWork
+SwitchToFiber
+SwitchToThread
+SystemTimeToFileTime
+SystemTimeToTzSpecificLocalTime
+TerminateProcess
+TerminateThread
+TlsAlloc
+TlsFree
+TlsGetValue
+TlsSetValue
+TryAcquireSRWLockExclusive
+TryEnterCriticalSection
+TzSpecificLocalTimeToSystemTime
+UnhandledExceptionFilter
+UnmapViewOfFile
+UnregisterWait
+UnregisterWaitEx
+VerSetConditionMask
+VerifyVersionInfoW
+VirtualFree
+VirtualQuery
+WaitForMultipleObjects
+WaitForMultipleObjectsEx
+WaitForSingleObject
+WaitForSingleObjectEx
+WaitForThreadpoolTimerCallbacks
+WaitForThreadpoolWaitCallbacks
+WaitForThreadpoolWorkCallbacks
+WakeAllConditionVariable
+WakeConditionVariable
+WideCharToMultiByte
+WriteConsoleA
+WriteConsoleW
+WriteFile
+lstrcatA
+lstrcatW
+lstrcmpA
+lstrcmpW
+lstrcmpiA
+lstrcmpiW
+lstrcpyA
+lstrcpyW
+lstrcpynA
+lstrcpynW
+lstrlenA
+lstrlenW
+# user32 / gdi32 / comctl32
+AdjustWindowRectEx
+AppendMenuW
+BeginPaint
+BitBlt
+CallNextHookEx
+CallWindowProcW
+CharLowerW
+CharNextA
+CharNextW
+CharUpperW
+CheckDlgButton
+ClientToScreen
+CloseClipboard
+CreateCompatibleBitmap
+CreateCompatibleDC
+CreateDIBSection
+CreateDialogParamW
+CreateFontIndirectW
+CreateMenu
+CreatePen
+CreatePopupMenu
+CreateSolidBrush
+CreateWindowExA
+CreateWindowExW
+DefWindowProcA
+DefWindowProcW
+DeleteDC
+DeleteObject
+DestroyIcon
+DestroyMenu
+DestroyWindow
+DialogBoxParamW
+DispatchMessageA
+DispatchMessageW
+DrawTextW
+EnableMenuItem
+EnableWindow
+EndDialog
+EndPaint
+EnumChildWindows
+EnumDisplayMonitors
+FillRect
+GetActiveWindow
+GetClassNameW
+GetClientRect
+GetCursorPos
+GetDC
+GetDesktopWindow
+GetDeviceCaps
+GetDlgCtrlID
+GetDlgItem
+GetDlgItemTextW
+GetFocus
+GetLastActivePopup
+GetMenu
+GetMessageA
+GetMessageW
+GetMonitorInfoW
+GetObjectW
+GetParent
+GetProcessWindowStation
+GetStockObject
+GetSubMenu
+GetSysColor
+GetSysColorBrush
+GetSystemMenu
+GetSystemMetrics
+GetTextExtentPoint32W
+GetTextMetricsW
+GetUserObjectInformationA
+GetUserObjectInformationW
+GetWindow
+GetWindowDC
+GetWindowLongA
+GetWindowLongPtrW
+GetWindowLongW
+GetWindowRect
+GetWindowTextLengthW
+GetWindowTextW
+GetWindowThreadProcessId
+InitCommonControls
+InitCommonControlsEx
+InvalidateRect
+IsDialogMessageW
+IsIconic
+IsWindow
+IsWindowEnabled
+IsWindowVisible
+IsZoomed
+KillTimer
+LoadAcceleratorsW
+LoadBitmapW
+LoadCursorA
+LoadCursorW
+LoadIconA
+LoadIconW
+LoadImageW
+LoadStringA
+LoadStringW
+MapWindowPoints
+MessageBeep
+MessageBoxA
+MessageBoxExW
+MessageBoxIndirectW
+MessageBoxW
+MonitorFromPoint
+MonitorFromWindow
+MoveWindow
+OffsetRect
+PeekMessageA
+PeekMessageW
+PostMessageA
+PostMessageW
+PostQuitMessage
+PtInRect
+RedrawWindow
+RegisterClassA
+RegisterClassExA
+RegisterClassExW
+RegisterClassW
+RegisterWindowMessageW
+ReleaseCapture
+ReleaseDC
+ScreenToClient
+SelectObject
+SendDlgItemMessageW
+SendMessageA
+SendMessageTimeoutW
+SendMessageW
+SetBkColor
+SetBkMode
+SetCapture
+SetCursor
+SetDlgItemTextW
+SetFocus
+SetForegroundWindow
+SetMenu
+SetRect
+SetTextColor
+SetTimer
+SetWindowLongA
+SetWindowLongPtrW
+SetWindowLongW
+SetWindowPos
+SetWindowTextA
+SetWindowTextW
+ShowWindow
+StretchBlt
+SystemParametersInfoW
+TrackPopupMenu
+TranslateAcceleratorW
+TranslateMessage
+UnregisterClassA
+UnregisterClassW
+UpdateWindow
+WaitMessage
+WinHelpW
+wsprintfA
+wsprintfW
+wvsprintfA
+wvsprintfW
+# advapi32 / shell32 / ole32 / oleaut32 (registry readers, COM plumbing)
+AllocateAndInitializeSid
+CheckTokenMembership
+ConvertSidToStringSidW
+ConvertStringSecurityDescriptorToSecurityDescriptorW
+CopySid
+CryptAcquireContextA
+CryptAcquireContextW
+CryptGenRandom
+CryptReleaseContext
+EqualSid
+EventRegister
+EventUnregister
+EventWrite
+EventWriteTransfer
+EventSetInformation
+EventActivityIdControl
+FreeSid
+GetLengthSid
+GetSecurityDescriptorDacl
+GetTokenInformation
+GetUserNameW
+InitializeSecurityDescriptor
+IsValidSid
+LookupAccountSidW
+OpenProcessToken
+OpenThreadToken
+RegCloseKey
+RegEnumKeyExW
+RegEnumValueW
+RegGetValueW
+RegNotifyChangeKeyValue
+RegOpenKeyA
+RegOpenKeyExA
+RegOpenKeyExW
+RegOpenKeyW
+RegQueryInfoKeyW
+RegQueryValueA
+RegQueryValueExA
+RegQueryValueExW
+RegQueryValueW
+RegisterEventSourceW
+ReportEventW
+DeregisterEventSource
+SetSecurityDescriptorDacl
+SystemFunction036
+TraceMessage
+CoCreateGuid
+CoCreateInstance
+CoGetMalloc
+CoInitialize
+CoInitializeEx
+CoInitializeSecurity
+CoTaskMemAlloc
+CoTaskMemFree
+CoTaskMemRealloc
+CoUninitialize
+CLSIDFromProgID
+CLSIDFromString
+OleInitialize
+OleUninitialize
+PropVariantClear
+StringFromGUID2
+SysAllocString
+SysAllocStringByteLen
+SysAllocStringLen
+SysFreeString
+SysReAllocString
+SysReAllocStringLen
+SysStringByteLen
+SysStringLen
+SafeArrayAccessData
+SafeArrayCreate
+SafeArrayCreateVector
+SafeArrayDestroy
+SafeArrayGetLBound
+SafeArrayGetUBound
+SafeArrayUnaccessData
+VariantChangeType
+VariantChangeTypeEx
+VariantClear
+VariantCopy
+VariantCopyInd
+VariantInit
+CommandLineToArgvW
+SHGetFolderPathW
+SHGetKnownFolderPath
+SHGetSpecialFolderPathW
+SHGetFileInfoW
+SHBrowseForFolderW
+SHGetPathFromIDListW
+DragAcceptFiles
+DragFinish
+DragQueryFileW
+PathFileExistsW
+PathAppendW
+PathCombineW
+PathRemoveFileSpecW
+PathFindFileNameW
+PathFindExtensionW
+PathIsRelativeW
+StrStrIW
+StrCmpIW
+StrChrW
+GetFileVersionInfoSizeW
+GetFileVersionInfoW
+VerQueryValueW
+timeGetTime
+timeBeginPeriod
+timeEndPeriod
+WSACleanup
+WSAGetLastError
+WSAStartup
+WSASetLastError
+ImageList_Create
+ImageList_Destroy
+ImageList_Add
+ImageList_ReplaceIcon
+GdiplusStartup
+GdiplusShutdown
+DllCanUnloadNow
+DllGetClassObject
+DllRegisterServer
+DllUnregisterServer
+DllInstall
+DllMain
+DllEntryPoint
+WinMain
+wWinMain
+main
+wmain
+mainCRTStartup
+wmainCRTStartup
+WinMainCRTStartup
+wWinMainCRTStartup
+_DllMainCRTStartup
+DllMainCRTStartup
+_CRT_INIT
+CorExitProcess
+_CorExeMain
+_CorDllMain
+
+# ---------------------------------------------------------------- version resource keys
+VS_VERSION_INFO
+StringFileInfo
+VarFileInfo
+Translation
+040904b0
+040904e4
+040904B0
+040904E4
+000004b0
+000004B0
+080004b0
+CompanyName
+FileDescription
+FileVersion
+InternalName
+LegalCopyright
+LegalTrademarks
+LegalTrademarks1
+LegalTrademarks2
+OriginalFilename
+ProductName
+ProductVersion
+Comments
+PrivateBuild
+SpecialBuild
+Assembly Version
+Build Version
+
+# ---------------------------------------------------------------- application manifest
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
+</assembly>
+<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+<trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+<trustInfo>
+</trustInfo>
+<security>
+</security>
+<requestedPrivileges>
+</requestedPrivileges>
+<requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+<requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+<requestedExecutionLevel level="asInvoker" uiAccess="false" />
+<requestedExecutionLevel level='asInvoker' uiAccess='false' />
+<requestedExecutionLevel level="asInvoker" uiAccess="false"></requestedExecutionLevel>
+<requestedExecutionLevel level="asInvoker"/>
+<requestedExecutionLevel level="asInvoker" />
+<requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>
+<requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+<requestedExecutionLevel level='requireAdministrator' uiAccess='false' />
+<requestedExecutionLevel level="requireAdministrator" uiAccess="false"></requestedExecutionLevel>
+<requestedExecutionLevel level="highestAvailable" uiAccess="false"/>
+<requestedExecutionLevel level="highestAvailable" uiAccess="false" />
+<requestedExecutionLevel level='highestAvailable' uiAccess='false' />
+<compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+</compatibility>
+<application>
+</application>
+<application xmlns="urn:schemas-microsoft-com:asm.v3">
+<application xmlns="urn:schemas-microsoft-com:compatibility.v1">
+<asmv3:application>
+</asmv3:application>
+<asmv3:windowsSettings xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">
+</asmv3:windowsSettings>
+<windowsSettings>
+</windowsSettings>
+<windowsSettings xmlns:ws2="http://schemas.microsoft.com/SMI/2016/WindowsSettings">
+<supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+<supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+<supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}"/>
+<supportedOS Id="{1f676c76-80e1-4239-95bb-83d0f6d0da78}" />
+<supportedOS Id="{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}"/>
+<supportedOS Id="{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}" />
+<supportedOS Id="{35138b9a-5d96-4fbd-8e2d-a2440225f93a}"/>
+<supportedOS Id="{35138b9a-5d96-4fbd-8e2d-a2440225f93a}" />
+<supportedOS Id="{e2011457-1546-43c5-a5fe-008deee3d3f0}"/>
+<supportedOS Id="{e2011457-1546-43c5-a5fe-008deee3d3f0}" />
+{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}
+{1f676c76-80e1-4239-95bb-83d0f6d0da78}
+{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}
+{35138b9a-5d96-4fbd-8e2d-a2440225f93a}
+{e2011457-1546-43c5-a5fe-008deee3d3f0}
+<maxversiontested Id="10.0.18362.1"/>
+<maxversiontested Id="10.0.19041.0"/>
+<maxversiontested Id="10.0.22000.0"/>
+<maxversiontested Id="10.0.22621.0"/>
+<dependency>
+</dependency>
+<dependentAssembly>
+</dependentAssembly>
+<assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+<assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*" />
+<assemblyIdentity type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*' />
+<assemblyIdentity version="1.0.0.0" name="MyApplication.app"/>
+Microsoft.Windows.Common-Controls
+Microsoft.VC80.CRT
+Microsoft.VC90.CRT
+Microsoft.VC80.MFC
+Microsoft.VC90.MFC
+6595b64144ccf1df
+1fc8b3b9a1e18e3b
+<dpiAware>true</dpiAware>
+<dpiAware>true/pm</dpiAware>
+<dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
+<dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+<dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+<dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+<longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+<ws2:longPathAware>true</ws2:longPathAware>
+<activeCodePage>UTF-8</activeCodePage>
+<activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+<heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType>
+<gdiScaling xmlns="http://schemas.microsoft.com/SMI/2017/WindowsSettings">true</gdiScaling>
+http://schemas.microsoft.com/SMI/2005/WindowsSettings
+http://schemas.microsoft.com/SMI/2016/WindowsSettings
+http://schemas.microsoft.com/SMI/2017/WindowsSettings
+http://schemas.microsoft.com/SMI/2019/WindowsSettings
+http://schemas.microsoft.com/SMI/2020/WindowsSettings
+urn:schemas-microsoft-com:asm.v1
+urn:schemas-microsoft-com:asm.v2
+urn:schemas-microsoft-com:asm.v3
+urn:schemas-microsoft-com:compatibility.v1
+PADDINGXXPADDING
+PADDINGPADDINGXXPADDING
+XXPADDINGPADDINGXXPADDINGPADDINGXXPADDINGPADDINGXX
+
+# ---------------------------------------------------------------- Microsoft / code signing / PKI
+Microsoft Corporation
+Microsoft Corporation. All rights reserved.
+(c) Microsoft Corporation. All rights reserved.
+(C) Microsoft Corporation. All rights reserved.
+© Microsoft Corporation. All rights reserved.
+Copyright (c) Microsoft Corporation. All rights reserved.
+Copyright (C) Microsoft Corporation. All rights reserved.
+Copyright (C) Microsoft Corp.
+Copyright (c) Microsoft Corporation
+Copyright © Microsoft Corporation
+Copyright © Microsoft Corporation. All rights reserved.
+Microsoft® Windows® Operating System
+Microsoft(R) Windows(R) Operating System
+Microsoft (R) Windows (R) Operating System
+Microsoft® .NET Framework
+Microsoft (R) .NET Framework
+Microsoft® Visual Studio®
+Microsoft Windows
+Windows Operating System
+Microsoft Code Signing PCA
+Microsoft Code Signing PCA 2010
+Microsoft Code Signing PCA 2011
+Microsoft Windows Production PCA 2011
+Microsoft Windows Third Party Component CA 2012
+Microsoft Windows Third Party Component CA 2014
+Microsoft Root Certificate Authority
+Microsoft Root Certificate Authority 2010
+Microsoft Root Certificate Authority 2011
+Microsoft Time-Stamp PCA
+Microsoft Time-Stamp PCA 2010
+Microsoft Time-Stamp Service
+Microsoft Time Stamping Service
+Microsoft Windows Hardware Compatibility Publisher
+Microsoft Windows Hardware Compatibility PCA
+Microsoft Corporation Third Party Marketplace Root
+Microsoft Operations Puerto Rico
+Microsoft Ireland Operations Limited
+Microsoft America Operations
+Microsoft Corporation Root Certificate Authority 2010
+Microsoft Identity Verification Root Certificate Authority 2020
+Microsoft ID Verified Code Signing PCA 2021
+Microsoft Public RSA Timestamping CA 2020
+Thales TSS ESN
+nShield TSS ESN
+Redmond
+Washington
+Redmond1
+Washington1
+Microsoft Corporation1
+Microsoft Code Signing PCA 20111
+Thawte Timestamping CA
+Thawte Code Signing CA - G2
+Thawte Certification
+Symantec Time Stamping Services CA - G2
+Symantec Time Stamping Services Signer - G4
+Symantec Class 3 SHA256 Code Signing CA
+Symantec Class 3 SHA256 Code Signing CA - G2
+Symantec SHA256 TimeStamping CA
+Symantec SHA256 TimeStamping Signer - G3
+Symantec Corporation
+Symantec Trust Network
+VeriSign Time Stamping Services CA
+VeriSign Time Stamping Services Signer - G2
+VeriSign Class 3 Code Signing 2004 CA
+VeriSign Class 3 Code Signing 2009-2 CA
+VeriSign Class 3 Code Signing 2010 CA
+VeriSign Class 3 Public Primary Certification Authority - G5
+VeriSign Universal Root Certification Authority
+VeriSign, Inc.
+VeriSign Trust Network
+(c) 2006 VeriSign, Inc. - For authorized use only
+(c) 2008 VeriSign, Inc. - For authorized use only
+DigiCert Inc
+DigiCert, Inc.
+DigiCert Assured ID Root CA
+DigiCert Assured ID Code Signing CA-1
+DigiCert Assured ID Timestamping CA
+DigiCert SHA2 Assured ID Code Signing CA
+DigiCert SHA2 Assured ID Timestamping CA
+DigiCert SHA2 High Assurance Code Signing CA
+DigiCert SHA2 Timestamp Responder
+DigiCert Timestamp Responder
+DigiCert Timestamp 2021
+DigiCert Timestamp 2022 - 2
+DigiCert Timestamp 2023
+DigiCert Trusted Root G4
+DigiCert Trusted G4 RSA4096 SHA256 TimeStamping CA
+DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1
+DigiCert High Assurance EV Root CA
+DigiCert EV Code Signing CA
+DigiCert EV Code Signing CA (SHA2)
+DigiCert Global Root CA
+DigiCert Global Root G2
+www.digicert.com
+Sectigo RSA Code Signing CA
+Sectigo RSA Time Stamping CA
+Sectigo RSA Time Stamping Signer #2
+Sectigo RSA Time Stamping Signer #3
+Sectigo RSA Time Stamping Signer #4
+Sectigo Public Code Signing CA R36
+Sectigo Public Code Signing Root R46
+Sectigo Public Time Stamping CA R36
+Sectigo Public Time Stamping Root R46
+Sectigo Limited
+COMODO RSA Code Signing CA
+COMODO RSA Certification Authority
+COMODO CA Limited
+COMODO Time Stamping Signer
+USERTrust RSA Certification Authority
+The USERTRUST Network
+UTN-USERFirst-Object
+AAA Certificate Services
+Greater Manchester
+Salford
+GlobalSign
+GlobalSign nv-sa
+GlobalSign Root CA
+GlobalSign Root CA - R3
+GlobalSign Root CA - R6
+GlobalSign CodeSigning CA - G2
+GlobalSign CodeSigning CA - SHA256 - G2
+GlobalSign CodeSigning CA - SHA256 - G3
+GlobalSign GCC R45 CodeSigning CA 2020
+GlobalSign GCC R45 EV CodeSigning CA 2020
+GlobalSign Timestamping CA - G2
+GlobalSign Timestamping CA - SHA256 - G2
+GlobalSign Timestamping CA - SHA384 - G4
+GlobalSign TSA for MS Authenticode - G2
+GlobalSign TSA for Advanced - G4
+Go Daddy Secure Certificate Authority - G2
+Go Daddy Root Certificate Authority - G2
+GoDaddy.com, Inc.
+Starfield Technologies, Inc.
+Starfield Root Certificate Authority - G2
+Entrust, Inc.
+Entrust Code Signing CA - OVCS1
+Entrust Code Signing CA - OVCS2
+Entrust Root Certification Authority - G2
+Entrust Timestamping CA - TS1
+Entrust Timestamp Authority - TSA1
+See www.entrust.net/legal-terms
+(c) 2009 Entrust, Inc. - for authorized use only
+(c) 2015 Entrust, Inc. - for authorized use only
+Certum Code Signing CA SHA2
+Certum Trusted Network CA
+Certum Trusted Network CA 2
+Certum Timestamping 2021 CA
+Certum Code Signing 2021 CA
+Unizeto Technologies S.A.
+Asseco Data Systems S.A.
+Certum Certification Authority
+SSL.com Code Signing Intermediate CA RSA R1
+SSL.com Root Certification Authority RSA
+SSL.com Timestamping Issuing RSA CA R1
+SSL Corporation
+http://www.digicert.com/CPS
+https://www.digicert.com/CPS
+http://ocsp.digicert.com
+http://ocsp.verisign.com
+http://ocsp.thawte.com
+http://ocsp.comodoca.com
+http://ocsp.sectigo.com
+http://ocsp.usertrust.com
+http://ocsp.globalsign.com
+http://ocsp.entrust.net
+http://ocsp.godaddy.com
+http://crl.microsoft.com/pki/crl/products/MicRooCerAut_2010-06-23.crl
+http://crl.microsoft.com/pki/crl/products/MicRooCerAut2011_2011_03_22.crl
+http://crl.microsoft.com/pki/crl/products/MicTimStaPCA_2010-07-01.crl
+http://crl.microsoft.com/pki/crl/products/MicCodSigPCA_2010-07-06.crl
+http://crl.microsoft.com/pki/crl/products/MicrosoftTimeStampPCA.crl
+http://www.microsoft.com/pki/certs/MicRooCerAut_2010-06-23.crt
+http://www.microsoft.com/pki/certs/MicRooCerAut2011_2011_03_22.crt
+http://www.microsoft.com/pki/certs/MicTimStaPCA_2010-07-01.crt
+http://www.microsoft.com/pki/certs/MicCodSigPCA_2010-07-06.crt
+http://www.microsoft.com/pki/certs/MicrosoftTimeStampPCA.crt
+http://www.microsoft.com/pkiops/crl/MicCodSigPCA2011_2011-07-08.crl
+http://www.microsoft.com/pkiops/certs/MicCodSigPCA2011_2011-07-08.crt
+http://www.microsoft.com/pkiops/crl/Microsoft%20Time-Stamp%20PCA%202010(1).crl
+http://www.microsoft.com/pkiops/certs/Microsoft%20Time-Stamp%20PCA%202010(1).crt
+http://www.microsoft.com/pkiops/Docs/Repository.htm
+http://www.microsoft.com/windows
+http://www.microsoft.com/windows0
+http://www.microsoft.com0
+https://www.verisign.com/rpa
+https://www.verisign.com/cps
+https://d.symcb.com/cps
+https://d.symcb.com/rpa
+http://s.symcb.com/universal-root.crl
+http://ts-ocsp.ws.symantec.com
+http://ts-aia.ws.symantec.com/tss-ca-g2.cer
+http://ts-crl.ws.symantec.com/tss-ca-g2.crl
+http://crl.usertrust.com/UTN-USERFirst-Object.crl
+http://crl.comodoca.com/AAACertificateServices.crl
+http://crt.sectigo.com/SectigoRSACodeSigningCA.crt
+http://crl.sectigo.com/SectigoRSACodeSigningCA.crl
+https://sectigo.com/CPS
+http://secure.globalsign.com/cacert/gscodesigng3ocsp.crt
+http://crl.globalsign.com/root-r3.crl
+https://www.globalsign.com/repository/
+http://crl3.digicert.com/sha2-assured-cs-g1.crl
+http://crl4.digicert.com/sha2-assured-cs-g1.crl
+http://crl3.digicert.com/DigiCertAssuredIDRootCA.crl
+http://crl4.digicert.com/DigiCertAssuredIDRootCA.crl
+http://crl3.digicert.com/DigiCertTrustedRootG4.crl
+http://cacerts.digicert.com/DigiCertAssuredIDRootCA.crt
+http://cacerts.digicert.com/DigiCertTrustedRootG4.crt
+http://cacerts.digicert.com/DigiCertSHA2AssuredIDCodeSigningCA.crt
+http://crl.thawte.com/ThawteTimestampingCA.crl
+http://ocsp.thawte.com0
+http://ocsp.digicert.com0
+http://ocsp.verisign.com0
+http://ocsp.sectigo.com0
+http://ocsp.comodoca.com0
+http://ocsp.usertrust.com0
+http://ocsp.globalsign.com0
+http://ocsp.entrust.net0
+http://www.digicert.com/CPS0
+http://www.entrust.net/rpa0
+https://www.entrust.net/rpa0
+
+# ---------------------------------------------------------------- .NET runtime / metadata boilerplate
+mscorlib
+netstandard
+System
+System.Core
+System.Runtime
+System.Private.CoreLib
+System.Runtime.CompilerServices
+System.Runtime.InteropServices
+System.Runtime.Versioning
+System.Runtime.Serialization
+System.Reflection
+System.Diagnostics
+System.Diagnostics.CodeAnalysis
+System.Collections
+System.Collections.Generic
+System.Collections.ObjectModel
+System.Collections.Specialized
+System.Text
+System.Text.RegularExpressions
+System.IO
+System.Threading
+System.Threading.Tasks
+System.Linq
+System.Linq.Expressions
+System.Windows.Forms
+System.Drawing
+System.Xml
+System.Xml.Linq
+System.Data
+System.Data.DataSetExtensions
+System.ComponentModel
+System.ComponentModel.Design
+System.Resources
+System.Globalization
+System.Security
+System.Security.Permissions
+System.Security.Principal
+System.Configuration
+System.CodeDom.Compiler
+System.Deployment
+System.Net.Http
+Microsoft.CSharp
+Microsoft.VisualBasic
+Microsoft.VisualBasic.CompilerServices
+Microsoft.VisualBasic.ApplicationServices
+Microsoft.VisualBasic.Devices
+Microsoft.VisualStudio.Editors.SettingsDesigner.SettingsSingleFileGenerator
+<Module>
+<PrivateImplementationDetails>
+<PrivateImplementationDetails>{
+<>c__DisplayClass0_0
+<>c__DisplayClass1_0
+<>9__0_0
+<>f__AnonymousType0`1
+<>f__AnonymousType0`2
+<Main>b__0
+<Main>b__0_0
+<Main>d__0
+<>1__state
+<>2__current
+<>t__builder
+<>u__1
+<>4__this
+<>l__initialThreadId
+<>7__wrap1
+.ctor
+.cctor
+Object
+String
+Int16
+Int32
+Int64
+UInt16
+UInt32
+UInt64
+Boolean
+Byte
+SByte
+Char
+Single
+Double
+Decimal
+Void
+IntPtr
+UIntPtr
+Array
+Enum
+ValueType
+Delegate
+MulticastDelegate
+Exception
+Attribute
+IDisposable
+Dispose
+Finalize
+ToString
+GetHashCode
+Equals
+GetType
+MemberwiseClone
+ReferenceEquals
+op_Equality
+op_Inequality
+op_Implicit
+op_Explicit
+op_Addition
+op_Subtraction
+get_Length
+get_Count
+get_Item
+set_Item
+get_Chars
+get_Current
+get_Name
+set_Name
+get_Value
+set_Value
+get_Text
+set_Text
+get_Default
+get_Instance
+get_ResourceManager
+get_Culture
+set_Culture
+GetEnumerator
+MoveNext
+Reset
+Current
+IEnumerable
+IEnumerable`1
+IEnumerator
+IEnumerator`1
+ICollection
+ICollection`1
+IList
+IList`1
+List`1
+Dictionary`2
+KeyValuePair`2
+HashSet`1
+Queue`1
+Stack`1
+Func`1
+Func`2
+Func`3
+Action
+Action`1
+Action`2
+Nullable`1
+Lazy`1
+Task`1
+Concat
+Format
+Substring
+Replace
+Split
+Join
+Trim
+TrimEnd
+TrimStart
+ToLower
+ToUpper
+ToLowerInvariant
+ToUpperInvariant
+StartsWith
+EndsWith
+Contains
+IndexOf
+LastIndexOf
+IsNullOrEmpty
+IsNullOrWhiteSpace
+Empty
+Length
+Count
+Add
+Remove
+Clear
+Invoke
+BeginInvoke
+EndInvoke
+AsyncCallback
+IAsyncResult
+RuntimeHelpers
+InitializeArray
+RuntimeFieldHandle
+RuntimeTypeHandle
+RuntimeMethodHandle
+GetTypeFromHandle
+GetMethodFromHandle
+CompilerGeneratedAttribute
+DebuggableAttribute
+DebuggingModes
+DebuggerHiddenAttribute
+DebuggerStepThroughAttribute
+DebuggerNonUserCodeAttribute
+DebuggerBrowsableAttribute
+DebuggerBrowsableState
+DebuggerDisplayAttribute
+CompilationRelaxationsAttribute
+RuntimeCompatibilityAttribute
+TargetFrameworkAttribute
+AssemblyTitleAttribute
+AssemblyDescriptionAttribute
+AssemblyConfigurationAttribute
+AssemblyCompanyAttribute
+AssemblyProductAttribute
+AssemblyCopyrightAttribute
+AssemblyTrademarkAttribute
+AssemblyCultureAttribute
+AssemblyVersionAttribute
+AssemblyFileVersionAttribute
+AssemblyInformationalVersionAttribute
+AssemblyKeyFileAttribute
+AssemblyKeyNameAttribute
+AssemblyDelaySignAttribute
+AssemblyMetadataAttribute
+ComVisibleAttribute
+GuidAttribute
+ClassInterfaceAttribute
+ClassInterfaceType
+NeutralResourcesLanguageAttribute
+SatelliteContractVersionAttribute
+STAThreadAttribute
+MTAThreadAttribute
+ParamArrayAttribute
+FlagsAttribute
+SerializableAttribute
+NonSerializedAttribute
+ObsoleteAttribute
+DefaultMemberAttribute
+ExtensionAttribute
+AsyncStateMachineAttribute
+IteratorStateMachineAttribute
+AsyncTaskMethodBuilder
+AsyncVoidMethodBuilder
+IAsyncStateMachine
+SetStateMachine
+TaskAwaiter
+GetAwaiter
+GetResult
+get_IsCompleted
+AwaitUnsafeOnCompleted
+EditorBrowsableAttribute
+EditorBrowsableState
+GeneratedCodeAttribute
+HelpKeywordAttribute
+AccessedThroughPropertyAttribute
+StandardModuleAttribute
+HideModuleNameAttribute
+MyGroupCollectionAttribute
+DesignerGeneratedAttribute
+DesignerCategoryAttribute
+DesignerSerializationVisibilityAttribute
+DesignerSerializationVisibility
+BrowsableAttribute
+CategoryAttribute
+DescriptionAttribute
+DefaultValueAttribute
+DisplayNameAttribute
+SecurityPermissionAttribute
+SecurityPermissionFlag
+SecurityAction
+SecurityRulesAttribute
+SecurityRuleSet
+AllowPartiallyTrustedCallersAttribute
+UnverifiableCodeAttribute
+DllImportAttribute
+MarshalAsAttribute
+UnmanagedType
+StructLayoutAttribute
+LayoutKind
+OutAttribute
+InAttribute
+OptionalAttribute
+FieldOffsetAttribute
+IsReadOnlyAttribute
+IsByRefLikeAttribute
+IsUnmanagedAttribute
+NullableAttribute
+NullableContextAttribute
+EmbeddedAttribute
+RefSafetyRulesAttribute
+TupleElementNamesAttribute
+InternalsVisibleToAttribute
+ThreadStaticAttribute
+ConditionalAttribute
+AttributeUsageAttribute
+AttributeTargets
+TypeForwardedToAttribute
+ResourceManager
+ResourceSet
+CultureInfo
+resourceMan
+resourceCulture
+Resources
+Settings
+ApplicationSettingsBase
+SettingsBase
+defaultInstance
+Synchronized
+WrapNonExceptionThrows
+v4.0.30319
+v2.0.50727
+.NETFramework,Version=v2.0
+.NETFramework,Version=v3.5
+.NETFramework,Version=v4.0
+.NETFramework,Version=v4.0,Profile=Client
+.NETFramework,Version=v4.5
+.NETFramework,Version=v4.5.1
+.NETFramework,Version=v4.5.2
+.NETFramework,Version=v4.6
+.NETFramework,Version=v4.6.1
+.NETFramework,Version=v4.6.2
+.NETFramework,Version=v4.7
+.NETFramework,Version=v4.7.1
+.NETFramework,Version=v4.7.2
+.NETFramework,Version=v4.8
+.NETFramework,Version=v4.8.1
+.NETCoreApp,Version=v3.1
+.NETCoreApp,Version=v5.0
+.NETCoreApp,Version=v6.0
+.NETCoreApp,Version=v7.0
+.NETCoreApp,Version=v8.0
+.NETCoreApp,Version=v9.0
+.NETStandard,Version=v2.0
+.NETStandard,Version=v2.1
+.NET Framework 4
+.NET Framework 4 Client Profile
+.NET Framework 4.5
+.NET Framework 4.5.1
+.NET Framework 4.5.2
+.NET Framework 4.6
+.NET Framework 4.6.1
+.NET Framework 4.6.2
+.NET Framework 4.7
+.NET Framework 4.7.1
+.NET Framework 4.7.2
+.NET Framework 4.8
+.NET Framework 4.8.1
+FrameworkDisplayName
+RelaxationsAttribute
+lSystem.Resources.ResourceReader, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Resources.ResourceReader, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Resources.RuntimeResourceSet
+System.Resources.ResourceReader
+PADPADP
+mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+mscorlib, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a
+System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
+System.Drawing.Bitmap
+System.Drawing.Icon
+System.Drawing.Size
+System.Drawing.Point
+b77a5c561934e089
+b03f5f7f11d50a3a
+31bf3856ad364e35
+7cec85d7bea7798e
+cc7b13ffcd2ddd51
+KeyValuePairs
+Microsoft.Win32
+MyProject
+MyApplication
+MyComputer
+MyWebServices
+MySettings
+MySettingsProperty
+ThreadSafeObjectProvider`1
+My.Computer
+My.Application
+My.User
+My.WebServices
+My.Settings
+Create__Instance__
+Dispose__Instance__
+m_AppObjectProvider
+m_ComputerObjectProvider
+m_UserObjectProvider
+m_MyWebServicesObjectProvider
+m_ThreadStaticValue
+WindowsFormsApplicationBase
+ApplicationBase
+ProjectData
+SetProjectError
+ClearProjectError
+Conversions
+Operators
+CompareString
+NewLateBinding
+LateGet
+LateCall
+LateSet
+Utils
+Interaction
+Strings
+Information
+FileSystem
+InitializeComponent
+components
+SuspendLayout
+ResumeLayout
+PerformLayout
+set_AutoScaleDimensions
+set_AutoScaleMode
+AutoScaleMode
+set_ClientSize
+set_Location
+set_Size
+set_TabIndex
+set_UseVisualStyleBackColor
+get_Controls
+ControlCollection
+Control
+ContainerControl
+ScrollableControl
+Component
+IContainer
+Container
+disposing
+EventHandler
+EventArgs
+FormClosingEventArgs
+CancelEventArgs
+PaintEventArgs
+KeyEventArgs
+MouseEventArgs
+sender
+value
+args
+Form
+Form1
+Form1_Load
+Form1.resx
+Form1.Designer.cs
+Program
+Program.cs
+Properties
+Properties.Resources
+Properties.Resources.resources
+Properties.Settings
+EnableVisualStyles
+SetCompatibleTextRenderingDefault
+SetHighDpiMode
+Application
+Button
+Label
+TextBox
+ComboBox
+CheckBox
+ListBox
+Panel
+Timer
+PictureBox
+ProgressBar
+add_Click
+add_Load
+add_Tick
+add_FormClosing
+SizeF
+Size
+Point
+Color
+Font
+FontStyle
+GraphicsUnit
+
+# ---------------------------------------------------------------- Delphi / C++Builder runtime
+SOFTWARE\Borland\Delphi\RTL
+Software\Borland\Locales
+Software\CodeGear\Locales
+Software\Embarcadero\Locales
+Software\Borland\Delphi\Locales
+FPUMaskValue
+Runtime error     at 00000000
+Runtime error
+Error
+Borland C++ - Copyright 1999 Inprise Corporation
+Borland C++ - Copyright 2002 Borland Corporation
+Borland C++ - Copyright 2008 CodeGear
+Embarcadero RAD Studio
+Embarcadero Technologies
+CodeGear
+Inprise
+Borland
+Delphi
+@System@
+@SysInit@
+SysInit
+SysUtils
+Classes
+Windows
+Messages
+Variants
+VarUtils
+TypInfo
+Graphics
+Controls
+Forms
+Dialogs
+StdCtrls
+ExtCtrls
+ComCtrls
+Menus
+ActnList
+ImgList
+Clipbrd
+Printers
+ShellAPI
+ActiveX
+ComObj
+TObject
+TPersistent
+TComponent
+TControl
+TWinControl
+TCustomControl
+TGraphicControl
+TScrollingWinControl
+TCustomForm
+TForm
+TApplication
+TScreen
+THintWindow
+TDataModule
+TThread
+TInterfacedObject
+TInterfacedPersistent
+TAggregatedObject
+TContainedObject
+IInterface
+IUnknown
+IDispatch
+TList
+TObjectList
+TComponentList
+TThreadList
+TStrings
+TStringList
+TStream
+THandleStream
+TFileStream
+TCustomMemoryStream
+TMemoryStream
+TResourceStream
+TStringStream
+TCollection
+TCollectionItem
+TOwnedCollection
+TReader
+TWriter
+TFiler
+TParser
+TBasicAction
+TContainedAction
+TCustomAction
+TAction
+TCustomActionList
+TActionList
+TChangeLink
+TCustomImageList
+TImageList
+TDragObject
+TDragControlObject
+TSizeConstraints
+TMargins
+TPadding
+TControlScrollBar
+TControlCanvas
+TCanvas
+TBitmap
+TIcon
+TFont
+TBrush
+TPen
+TGraphic
+TGraphicsObject
+TPicture
+TMetafile
+TMetafileCanvas
+TCustomLabel
+TLabel
+TCustomEdit
+TEdit
+TCustomMemo
+TMemo
+TCustomPanel
+TPanel
+TButton
+TButtonControl
+TCustomCheckBox
+TCheckBox
+TRadioButton
+TCustomComboBox
+TComboBox
+TCustomListBox
+TListBox
+TGroupBox
+TCustomGroupBox
+TScrollBar
+TScrollBox
+TSplitter
+TBevel
+TShape
+TImage
+TTimer
+TSpeedButton
+TBitBtn
+TMaskEdit
+TStringGrid
+TDrawGrid
+TStatusBar
+TToolBar
+TToolButton
+TListView
+TTreeView
+TPageControl
+TTabSheet
+TProgressBar
+TTrackBar
+TUpDown
+TRichEdit
+TMainMenu
+TPopupMenu
+TMenuItem
+TMenu
+TOpenDialog
+TSaveDialog
+TFontDialog
+TColorDialog
+TPrintDialog
+TFindDialog
+TReplaceDialog
+TCommonDialog
+TPrinter
+TApplicationEvents
+TMonitor
+TCriticalSection
+TEvent
+TSimpleEvent
+TSynchroObject
+TMultiReadExclusiveWriteSynchronizer
+TCustomVariantType
+TNotifyEvent
+TShiftState
+TMouseButton
+TAlign
+TAnchors
+TAnchorKind
+TCursor
+TColor
+TFontStyles
+TFontStyle
+TFontCharset
+TFontPitch
+TFontName
+TCaption
+TBorderStyle
+TFormBorderStyle
+TBorderIcons
+TWindowState
+TPosition
+TModalResult
+TKeyEvent
+TKeyPressEvent
+TMouseEvent
+TMouseMoveEvent
+TCloseEvent
+TCloseQueryEvent
+TCloseAction
+TComponentName
+TTranslateString
+TImageIndex
+TScrollStyle
+TEditCharCase
+TBevelCut
+TBevelEdges
+TBevelKind
+TBevelWidth
+TBorderWidth
+TBiDiMode
+THelpContext
+THelpType
+TDragMode
+TDragKind
+TTabOrder
+TAlignment
+TLeftRight
+TVerticalAlignment
+TTextLayout
+TBrushStyle
+TPenStyle
+TPenMode
+TPixelFormat
+TTransparentMode
+TListBoxStyle
+TComboBoxStyle
+TCheckBoxState
+TButtonLayout
+TNumGlyphs
+TScrollBarKind
+TScrollCode
+TOwnerDrawState
+TDrawItemEvent
+TMeasureItemEvent
+TDateTime
+TDate
+TTime
+TClass
+TGUID
+TFormStyle
+TFormClass
+TComponentClass
+TPersistentClass
+TControlClass
+AnsiString
+WideString
+UnicodeString
+ShortString
+RawByteString
+UTF8String
+AnsiChar
+WideChar
+PAnsiChar
+PWideChar
+PChar
+Cardinal
+Integer
+ShortInt
+SmallInt
+LongInt
+LongWord
+NativeInt
+NativeUInt
+Extended
+Currency
+Comp
+Pointer
+Variant
+OleVariant
+TVarData
+HRESULT
+Exception
+EAbort
+EHeapException
+EOutOfMemory
+EInOutError
+EExternal
+EExternalException
+EIntError
+EDivByZero
+ERangeError
+EIntOverflow
+EMathError
+EInvalidOp
+EZeroDivide
+EOverflow
+EUnderflow
+EInvalidPointer
+EInvalidCast
+EConvertError
+EAccessViolation
+EPrivilege
+EStackOverflow
+EControlC
+EVariantError
+EPropReadOnly
+EPropWriteOnly
+EAssertionFailed
+EAbstractError
+EIntfCastError
+EInvalidContainer
+EInvalidInsert
+EPackageError
+EOSError
+EWin32Error
+ESafecallException
+EStreamError
+EFileStreamError
+EFCreateError
+EFOpenError
+EFilerError
+EReadError
+EWriteError
+EClassNotFound
+EMethodNotFound
+EInvalidImage
+EResNotFound
+EListError
+EStringListError
+EComponentError
+EParserError
+EOutOfResources
+EInvalidOperation
+EInvalidGraphic
+EInvalidGraphicOperation
+EOleError
+EOleSysError
+EOleException
+EThread
+EMonitorLockException
+ENotImplemented
+ENotSupportedException
+EArgumentException
+EArgumentOutOfRangeException
+EEncodingError
+EPathTooLongException
+EDirectoryNotFoundException
+EFileNotFoundException
+Invalid floating point operation
+Floating point division by zero
+Floating point overflow
+Floating point underflow
+Invalid pointer operation
+Invalid class typecast
+Access violation at address %p. %s of address %p
+Access violation at address %p in module '%s'. %s of address %p
+Access violation at address %s in module '%s'. %s of address %s
+Stack overflow
+Control-C hit
+Privileged instruction
+Exception %s in module %s at %p.
+Application Error
+Format '%s' invalid or incompatible with argument
+No argument for format '%s'
+Variant method calls not supported
+Error creating variant or safe array
+Variant or safe array index out of bounds
+Variant or safe array is locked
+Invalid variant type conversion
+Invalid variant operation
+Invalid NULL variant operation
+External exception %x
+Assertion failed
+Interface not supported
+Exception in safecall method
+Abstract Error
+Operation aborted
+Out of memory
+I/O error %d
+File not found
+Invalid filename
+Too many open files
+File access denied
+Read beyond end of file
+Disk full
+Invalid numeric input
+Division by zero
+Range check error
+Integer overflow
+Invalid argument to time encode
+Invalid argument to date encode
+'%s' is not a valid integer value
+'%s' is not a valid floating point value
+'%s' is not a valid date
+'%s' is not a valid time
+'%s' is not a valid date and time
+'%d.%d' is not a valid timestamp
+List index out of bounds (%d)
+List capacity out of bounds (%d)
+List count out of bounds (%d)
+Out of system resources
+Stream read error
+Stream write error
+Cannot create file "%s". %s
+Cannot open file "%s". %s
+Resource %s not found
+Class %s not found
+Invalid stream format
+Invalid property value
+Property is read-only
+Property is write-only
+Duplicates not allowed
+A component named %s already exists
+String list does not allow duplicates
+Ancestor for '%s' not found
+Bitmap image is not valid
+Icon image is not valid
+Metafile is not valid
+Unknown picture file extension (.%s)
+Canvas does not allow drawing
+Cannot focus a disabled or invisible window
+Control '%s' has no parent window
+Error creating window class
+Error creating window device context
+Text exceeds memo capacity
+Invalid property path
+Invalid property element: %s
+Cannot assign a %s to a %s
+Unsupported clipboard format
+Out of memory while expanding memory stream
+Error reading %s%s%s: %s
+Unable to insert an item
+Clipboard does not support Icons
+Cannot open clipboard
+Cannot change Visible in OnShow or OnHide
+Cannot make a visible window modal
+Scroll bar property out of range
+Menu index out of range
+Menu inserted twice
+Sub-menu is not in menu
+Not enough timers available
+Printer is not currently printing
+Printing in progress
+Thread creation error: %s
+Thread Error: %s (%d)
+Cannot terminate an externally created thread
+Cannot wait for an externally created thread
+Call to CheckSynchronize from thread $%x which is NOT the main thread
+Invalid argument
+OnClick
+OnCreate
+OnDestroy
+OnShow
+OnHide
+OnClose
+OnCloseQuery
+OnActivate
+OnDeactivate
+OnPaint
+OnResize
+OnTimer
+OnChange
+OnKeyDown
+OnKeyPress
+OnKeyUp
+OnMouseDown
+OnMouseMove
+OnMouseUp
+OnDblClick
+OnExit
+OnEnter
+OnExecute
+OnUpdate
+Caption
+ClientHeight
+ClientWidth
+Font.Charset
+Font.Color
+Font.Height
+Font.Name
+Font.Style
+OldCreateOrder
+PixelsPerInch
+TextHeight
+Position
+Visible
+Enabled
+TabOrder
+TabStop
+Anchors
+Interval
+ParentFont
+ParentColor
+BorderStyle
+BorderIcons
+FormStyle
+WindowState
+Constraints
+DEFAULT_CHARSET
+ANSI_CHARSET
+clWindowText
+clBtnFace
+clWindow
+clBlack
+clWhite
+poScreenCenter
+poDesktopCenter
+poDefault
+poDesigned
+bsDialog
+bsSingle
+bsNone
+biSystemMenu
+biMinimize
+biMaximize
+wsNormal
+wsMaximized
+wsMinimized
+alClient
+alTop
+alBottom
+alLeft
+alRight
+akLeft
+akTop
+akRight
+akBottom
+fsBold
+fsItalic
+fsUnderline
+January
+February
+March
+April
+August
+September
+October
+November
+December
+Sunday
+Monday
+Tuesday
+Wednesday
+Thursday
+Friday
+Saturday
+
+# ---------------------------------------------------------------- MFC / ATL / VB6
+AfxWnd42s
+AfxWnd42u
+AfxWnd140s
+AfxWnd140su
+AfxWnd140u
+AfxControlBar140su
+AfxMDIFrame140su
+AfxFrameOrView140su
+AfxOleControl140su
+AfxOldWndProc423
+Afx:%p:%x
+Afx:%p:%x:%p:%p:%p
+Afx:%x:%x
+Afx:%x:%x:%x:%x:%x
+ATL:%p
+ATL:%08X
+CAtlException
+MSCTFIME UI
+CWinApp
+CFrameWnd
+CDialog
+CDialogEx
+CWnd
+CCmdTarget
+CObject
+CException
+CMemoryException
+CNotSupportedException
+CInvalidArgException
+CFileException
+CArchiveException
+CResourceException
+CUserException
+COleException
+CSimpleException
+CDocument
+CView
+VB5!
+VB6!
+VBA6.DLL
+__vbaFreeStr
+__vbaFreeObj
+__vbaFreeVar
+__vbaFreeVarList
+__vbaFreeStrList
+__vbaFreeObjList
+__vbaStrCopy
+__vbaStrMove
+__vbaStrCat
+__vbaStrCmp
+__vbaStrVarMove
+__vbaStrToAnsi
+__vbaStrToUnicode
+__vbaStrI4
+__vbaVarMove
+__vbaVarCopy
+__vbaVarDup
+__vbaVarTstEq
+__vbaVarCat
+__vbaNew2
+__vbaHresultCheckObj
+__vbaObjSet
+__vbaObjSetAddref
+__vbaSetSystemError
+__vbaExceptHandler
+__vbaChkstk
+__vbaOnError
+__vbaErrorOverflow
+__vbaGenerateBoundsError
+__vbaAryConstruct2
+__vbaAryDestruct
+__vbaAryMove
+__vbaRedim
+__vbaRedimPreserve
+__vbaUbound
+__vbaLenBstr
+__vbaInStr
+__vbaI4Str
+__vbaI2I4
+__vbaUI1I2
+__vbaFpI4
+__vbaFpR8
+__vbaR8Str
+__vbaLateIdCall
+__vbaLateIdCallLd
+__vbaLateMemCall
+__vbaLateMemCallLd
+__vbaCastObj
+__vbaInStrVar
+__vbaPrintFile
+__vbaFileOpen
+__vbaFileClose
+__vbaEnd
+__vbaStopExe
+__vbaRaiseEvent
+DllFunctionCall
+EVENT_SINK_AddRef
+EVENT_SINK_QueryInterface
+EVENT_SINK_Release
+EVENT_SINK_GetIDsOfNames
+EVENT_SINK_Invoke
+EVENT_SINK2_AddRef
+EVENT_SINK2_Release
+ThunRTMain
+ProcCallEngine
+MethCallEngine
+Zombie_AddRef
+Zombie_Release
+Zombie_QueryInterface
+Zombie_GetTypeInfoCount
+Zombie_GetTypeInfo
+Zombie_GetIDsOfNames
+Zombie_Invoke
+_adj_fdiv_m16i
+_adj_fdiv_m32
+_adj_fdiv_m32i
+_adj_fdiv_m64
+_adj_fdiv_r
+_adj_fdivr_m16i
+_adj_fdivr_m32
+_adj_fdivr_m32i
+_adj_fdivr_m64
+_adj_fpatan
+_adj_fprem
+_adj_fprem1
+_adj_fptan
+_CIatan
+_CItan
+_allmul
+VBRUN
+Form1
+Module1
+Project1
+Class1
+
+# ---------------------------------------------------------------- MinGW / GCC / Cygwin
+Mingw-w64 runtime failure:
+Mingw runtime failure:
+Address %p has no image-section
+  VirtualQuery failed for %d bytes at address %p
+VirtualQuery failed for %d bytes at address %p
+  VirtualProtect failed with code 0x%x
+VirtualProtect failed with code 0x%x
+  Unknown pseudo relocation protocol version %d.
+Unknown pseudo relocation protocol version %d.
+  Unknown pseudo relocation bit size %d.
+Unknown pseudo relocation bit size %d.
+GCC: (GNU)
+GCC: (GNU) 4.8.3
+GCC: (GNU) 4.9.3
+GCC: (GNU) 5.3.0
+GCC: (GNU) 6.3.0
+GCC: (GNU) 7.3.0
+GCC: (GNU) 8.3.0
+GCC: (GNU) 9.2.0
+GCC: (GNU) 10-win32 20210110
+GCC: (GNU) 11.2.0
+GCC: (GNU) 12.2.0
+GCC: (GNU) 13.2.0
+GCC: (x86_64-posix-seh-rev0, Built by MinGW-W64 project) 8.1.0
+GCC: (i686-posix-dwarf-rev0, Built by MinGW-W64 project) 8.1.0
+GCC: (x86_64-win32-seh-rev0, Built by MinGW-W64 project) 8.1.0
+GCC: (MinGW.org GCC-6.3.0-1) 6.3.0
+GCC: (MinGW.org GCC Build-2) 9.2.0
+GCC: (Rev2, Built by MSYS2 project) 12.2.0
+GCC: (Rev3, Built by MSYS2 project) 13.2.0
+libgcc_s_dw2-1.dll
+libgcj-16.dll
+libgcj_s.dll
+_Jv_RegisterClasses
+__register_frame_info
+__deregister_frame_info
+__gxx_personality_v0
+__gxx_personality_seh0
+__gxx_personality_sj0
+__cxa_begin_catch
+__cxa_end_catch
+__cxa_rethrow
+__cxa_throw
+__cxa_allocate_exception
+__cxa_free_exception
+__cxa_pure_virtual
+__cxa_atexit
+__cxa_guard_acquire
+__cxa_guard_release
+__cxa_guard_abort
+__dso_handle
+__mingw_vprintf
+__mingw_vfprintf
+__mingw_vsprintf
+__mingw_vsnprintf
+__mingw_printf
+__mingw_initltsdrot_force
+__mingw_initltsdyn_force
+__mingw_initltssuo_force
+__mingw_module_is_dll
+__mingw_TLScallback
+__mingw_app_type
+__mingw_oldexcpt_handler
+__mingw_pcinit
+__mingw_pcppinit
+_pei386_runtime_relocator
+__native_startup_lock
+__native_startup_state
+__native_dllmain_reason
+__native_vcclrit_reason
+__dyn_tls_init_callback
+__dyn_tls_init
+__tlregdtor
+__xc_a
+__xc_z
+__xi_a
+__xi_z
+__xl_a
+__xl_c
+__xl_d
+__xl_z
+__CTOR_LIST__
+__DTOR_LIST__
+__do_global_ctors
+__do_global_dtors
+__main
+__gcc_register_frame
+__gcc_deregister_frame
+__lib64_libkernel32_a_iname
+__RUNTIME_PSEUDO_RELOC_LIST__
+__RUNTIME_PSEUDO_RELOC_LIST_END__
+___RUNTIME_PSEUDO_RELOC_LIST__
+___RUNTIME_PSEUDO_RELOC_LIST_END__
+_CRT_MT
+_tls_index
+_tls_start
+_tls_end
+_tls_used
+__ImageBase
+__image_base__
+__bss_start__
+__bss_end__
+__data_start__
+__data_end__
+__rt_psrelocs_start
+__rt_psrelocs_end
+__rt_psrelocs_size
+__size_of_stack_commit__
+__size_of_stack_reserve__
+__size_of_heap_commit__
+__size_of_heap_reserve__
+__major_os_version__
+__minor_os_version__
+__major_subsystem_version__
+__minor_subsystem_version__
+__major_image_version__
+__minor_image_version__
+__file_alignment__
+__section_alignment__
+__subsystem__
+__dll_characteristics__
+__loader_flags__
+__end__
+_head_lib64_libkernel32_a
+_head_lib64_libmsvcrt_a
+_head_libkernel32_a
+_head_libmsvcrt_a
+crtexe.c
+crtdll.c
+cygming-crtbegin.c
+cygming-crtend.c
+gccmain.c
+natstart.c
+wildcard.c
+dllargv.c
+_newmode.c
+tlssup.c
+xncommod.c
+cinitexe.c
+merr.c
+CRT_fp10.c
+mingw_helpers.c
+pseudo-reloc.c
+usermatherr.c
+xtxtmode.c
+crt_handler.c
+tlsthrd.c
+tlsmcrt.c
+pesect.c
+mingw_matherr.c
+mingw_vfprintf.c
+mingw_pformat.c
+dmisc.c
+gdtoa.c
+gmisc.c
+misc.c
+strnlen.c
+wcsnlen.c
+acrt_iob_func.c
+fake-libgcc.s
+cygwin1.dll
+cygwin_internal
+cygwin_detach_dll
+cygwin_dll_init
+dll_dllcrt0
+
+# ---------------------------------------------------------------- Go runtime
+runtime.main
+runtime.goexit
+runtime.morestack
+runtime.gopanic
+runtime.newproc
+runtime.mallocgc
+runtime.schedule
+runtime.mstart
+runtime.rt0_go
+runtime.text
+runtime.etext
+runtime.data
+runtime.edata
+runtime.bss
+runtime.ebss
+runtime.noptrdata
+runtime.enoptrdata
+runtime.noptrbss
+runtime.enoptrbss
+runtime.types
+runtime.etypes
+runtime.rodata
+runtime.erodata
+runtime.end
+runtime.firstmoduledata
+runtime.pclntab
+runtime.epclntab
+runtime.buildVersion
+runtime.modinfo
+go.buildid
+go:buildid
+go.itab.*os.File,io.Writer
+type..eq.[2]interface {}
+fatal error:
+unexpected signal during runtime execution
+invalid memory address or nil pointer dereference
+index out of range
+slice bounds out of range
+integer divide by zero
+makeslice: len out of range
+makeslice: cap out of range
+makemap: size out of range
+growslice: len out of range
+all goroutines are asleep - deadlock!
+concurrent map writes
+concurrent map read and map write
+concurrent map iteration and map write
+assignment to entry in nil map
+close of closed channel
+close of nil channel
+send on closed channel
+sync: negative WaitGroup counter
+sync: unlock of unlocked mutex
+sync: RUnlock of unlocked RWMutex
+sync: Unlock of unlocked RWMutex
+runtime: out of memory
+runtime: cannot allocate memory
+runtime: program exceeds 10000-thread limit
+runtime: failed to create new OS thread
+goroutine stack exceeds 1000000000-byte limit
+stack overflow
+unexpected EOF
+short write
+short buffer
+io: read/write on closed pipe
+invalid syntax
+value out of range
+strconv.ParseInt
+strconv.ParseUint
+strconv.ParseFloat
+strconv.Atoi
+reflect.Value.Interface
+GODEBUG
+GOGC
+GOMAXPROCS
+GOTRACEBACK
+GOROOT
+GOARCH
+GOOS
+GOEXPERIMENT
+asyncpreemptoff
+madvdontneed
+gctrace
+invalidptr
+sbrk
+scavtrace
+tracebackancestors
+cgocheck
+efence
+gccheckmark
+gcpacertrace
+gcshrinkstackoff
+gcstoptheworld
+harddecommit
+inittrace
+schedtrace
+scheddetail
+panic:
+[recovered]
+goroutine
+created by
+ [running]:
+
+# ---------------------------------------------------------------- Rust runtime
+called `Option::unwrap()` on a `None` value
+called `Result::unwrap()` on an `Err` value
+attempt to add with overflow
+attempt to subtract with overflow
+attempt to multiply with overflow
+attempt to divide by zero
+attempt to divide with overflow
+attempt to calculate the remainder with a divisor of zero
+attempt to calculate the remainder with overflow
+attempt to negate with overflow
+attempt to shift left with overflow
+attempt to shift right with overflow
+index out of bounds: the len is
+ but the index is
+assertion failed:
+assertion `left == right` failed
+assertion failed: `(left == right)`
+explicit panic
+internal error: entered unreachable code
+capacity overflow
+already borrowed
+already mutably borrowed
+already borrowed: BorrowMutError
+already mutably borrowed: BorrowError
+RUST_BACKTRACE
+RUST_MIN_STACK
+RUST_LIB_BACKTRACE
+fatal runtime error:
+' panicked at '
+thread '
+' panicked at
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+memory allocation of
+ bytes failed
+failed to write whole buffer
+formatter error
+a formatting trait implementation returned an error
+a formatting trait implementation returned an error when the underlying stream did not
+cannot access a Thread Local Storage value during or after destruction
+cannot recursively acquire mutex
+rwlock maximum reader count exceeded
+rwlock read lock would result in deadlock
+rwlock write lock would result in deadlock
+failed to spawn thread
+library/std/src/panicking.rs
+library/std/src/rt.rs
+library/std/src/thread/mod.rs
+library/std/src/io/mod.rs
+library/std/src/sys/windows/mod.rs
+library/core/src/fmt/mod.rs
+library/core/src/str/mod.rs
+library/core/src/panicking.rs
+library/core/src/result.rs
+library/core/src/option.rs
+library/alloc/src/raw_vec.rs
+library/alloc/src/alloc.rs
+library/alloc/src/string.rs
+library/alloc/src/vec/mod.rs
+library/alloc/src/collections/btree/map.rs
+library/std/src/sys/pal/windows/mod.rs
+<unknown>
+<unnamed>
+main
+rust_panic
+rust_begin_unwind
+rust_eh_personality
+__rust_alloc
+__rust_dealloc
+__rust_realloc
+__rust_alloc_zeroed
+__rust_alloc_error_handler
+__rust_start_panic
+__rust_panic_cleanup
+__rdl_alloc
+__rdl_dealloc
+__rdl_realloc
+__rdl_alloc_zeroed
+__rg_oom
+
+# ---------------------------------------------------------------- PyInstaller / py2exe / Nuitka / CPython embedding
+PyInstaller
+PyInstaller: FormatMessageW failed.
+PyInstaller: pyi_win32_utils_to_utf8 failed.
+pyi-windows-manifest-filename
+pyi-runtime-tmpdir
+pyi-contents-directory
+pyi-bootloader-ignore-signals
+pyi-python-flag
+pyi-disable-windowed-traceback
+pyi-hide-console
+pyi_rth_inspect
+pyi_rth_pkgutil
+pyi_rth_multiprocessing
+pyi_rth_setuptools
+pyi_rth_pkgres
+pyi_rth__tkinter
+pyi_rth_win32comgenpy
+pyi_rth_pywintypes
+pyi_rth_pythoncom
+pyi_rth_cryptography_openssl
+pyiboot01_bootstrap
+pyimod01_archive
+pyimod01_os_path
+pyimod02_archive
+pyimod02_importers
+pyimod03_ctypes
+pyimod03_importers
+pyimod04_ctypes
+pyimod04_pywin32
+_pyi_main_co
+_MEIPASS
+_MEIPASS2
+_MEI%d
+_PYI_ONEDIR_MODE
+_PYI_PROCNAME
+_PYI_APPLICATION_HOME_DIR
+_PYI_ARCHIVE_FILE
+_PYI_PARENT_PROCESS_LEVEL
+_PYI_SPLASH_IPC
+PYZ-00.pyz
+PYZ.pyz
+base_library.zip
+Failed to get address for %s
+Failed to extract %s: failed to open archive file!
+Failed to extract %s: failed to seek to the entry's data!
+Failed to extract %s: failed to allocate temporary buffer!
+Failed to extract %s: failed to read data chunk!
+Failed to extract %s: decompression resulted in return code %d!
+Failed to extract %s: failed to open target file!
+Failed to extract %s: failed to write data chunk!
+Cannot open PyInstaller archive from executable (%s) or external archive (%s)
+Could not load PyInstaller's embedded PKG archive from the executable (%s)
+Could not side-load PyInstaller's PKG archive from external file (%s)
+Error loading Python DLL '%s'.
+Failed to execute script '%s' due to unhandled exception!
+Failed to execute script '%s' due to unhandled exception: %s
+Failed to execute script %s
+Failed to start embedded python interpreter!
+Failed to pre-initialize embedded python interpreter!
+Failed to initialize security descriptor for temporary directory!
+Failed to unmarshal code object for module %s!
+Failed to import module %s!
+Absolute path to script exceeds PATH_MAX
+Path of DLL (%s) length exceeds buffer[%d] space
+Path exceeds PYI_PATH_MAX limit.
+LOADER: failed to allocate argv_pyi: %s
+LOADER: failed to convert argv to wchar_t
+LOADER: failed to strdup argv[%d]: %s
+Installing PYZ: Could not get sys.path
+Py_DontWriteBytecodeFlag
+Py_FileSystemDefaultEncoding
+Py_FrozenFlag
+Py_IgnoreEnvironmentFlag
+Py_NoSiteFlag
+Py_NoUserSiteDirectory
+Py_OptimizeFlag
+Py_VerboseFlag
+Py_UnbufferedStdioFlag
+Py_UTF8Mode
+Py_BuildValue
+Py_DecRef
+Py_Finalize
+Py_IncRef
+Py_Initialize
+Py_InitializeFromConfig
+Py_PreInitialize
+Py_PreInitializeFromBytesArgs
+Py_SetPath
+Py_SetProgramName
+Py_SetPythonHome
+Py_GetPath
+Py_ExitStatusException
+PyConfig_Clear
+PyConfig_InitIsolatedConfig
+PyConfig_Read
+PyConfig_SetBytesString
+PyConfig_SetString
+PyConfig_SetWideStringList
+PyPreConfig_InitIsolatedConfig
+PyStatus_Exception
+PyDict_GetItemString
+PyErr_Clear
+PyErr_Occurred
+PyErr_Print
+PyErr_Fetch
+PyErr_Restore
+PyErr_NormalizeException
+PyEval_EvalCode
+PyImport_AddModule
+PyImport_ExecCodeModule
+PyImport_ImportModule
+PyList_Append
+PyList_New
+PyLong_AsLong
+PyMem_RawFree
+PyModule_GetDict
+PyObject_CallFunction
+PyObject_CallFunctionObjArgs
+PyObject_SetAttrString
+PyObject_GetAttrString
+PyObject_Str
+PyRun_SimpleStringFlags
+PySys_AddWarnOption
+PySys_SetArgvEx
+PySys_GetObject
+PySys_SetObject
+PySys_SetPath
+PyUnicode_FromString
+PyUnicode_Decode
+PyUnicode_DecodeFSDefault
+PyUnicode_FromFormat
+PyUnicode_AsUTF8
+PyMarshal_ReadObjectFromString
+_Py_NoneStruct
+python3.dll
+python27.dll
+python37.dll
+python38.dll
+python39.dll
+python310.dll
+python311.dll
+python312.dll
+python313.dll
+_ctypes.pyd
+_socket.pyd
+_ssl.pyd
+_hashlib.pyd
+_bz2.pyd
+_lzma.pyd
+_decimal.pyd
+_queue.pyd
+_asyncio.pyd
+_overlapped.pyd
+_multiprocessing.pyd
+_elementtree.pyd
+_uuid.pyd
+_wmi.pyd
+_tkinter.pyd
+_sqlite3.pyd
+_cffi_backend.pyd
+select.pyd
+unicodedata.pyd
+pyexpat.pyd
+win32api.pyd
+win32file.pyd
+pywintypes3.dll
+pythoncom3.dll
+py2exe
+PY2EXE_VERBOSE
+zipextimporter
+Nuitka
+NUITKA_ONEFILE_PARENT
+NUITKA_PACKAGE_HOME
+NUITKA_ONEFILE_DIRECTORY
+
+# ---------------------------------------------------------------- installers / SFX / AutoIt
+Nullsoft Install System
+NullsoftInst
+NSIS Error
+Error writing temporary file. Make sure your temp folder is valid.
+Error launching installer
+verifying installer: %d%%
+unpacking data: %d%%
+... %d%%
+http://nsis.sf.net/NSIS_Error
+Installer integrity check has failed. Common causes include
+incomplete download and damaged media. Contact the
+installer's author to obtain a new copy.
+More information at:
+NSIS Error: %s
+Inno Setup
+Inno Setup Setup Data
+Inno Setup Messages
+InnoSetupLdrWindow
+JR.Inno.Setup
+This installation was built with Inno Setup.
+The setup files are corrupted. Please obtain a new copy of the program.
+The setup files are corrupted or are incompatible with this version of Setup. Please correct the problem or obtain a new copy of the program.
+TSetupForm
+TWizardForm
+TMainForm
+TUninstallProgressForm
+TNewProgressBar
+TNewCheckListBox
+TNewStaticText
+TNewButton
+TNewNotebook
+TNewNotebookPage
+TPasswordEdit
+TRichEditViewer
+TBitmapImage
+TFolderTreeView
+TStartMenuFolderTreeView
+TNewMemo
+TNewEdit
+TNewComboBox
+TNewListBox
+TNewLinkLabel
+TNewRadioButton
+TNewCheckBox
+WinRAR self-extracting archive
+WinRAR SFX
+7-Zip SFX
+7zS.sfx
+;!@Install@!UTF-8!
+;!@InstallEnd@!
+InstallShield
+Wise Installation Wizard
+Windows Installer XML Toolset
+WiX Toolset
+AutoIt v3
+AutoIt v3 GUI
+AutoIt script files (*.au3, *.a3x)
+AU3!EA06
+AU3_GetPluginDetails
+>>>AUTOIT SCRIPT<<<
+>>>AUTOIT NO CMDEXECUTE<<<
+
+# ---------------------------------------------------------------- statically linked library boilerplate
+deflate 1.2.11 Copyright 1995-2017 Jean-loup Gailly and Mark Adler
+deflate 1.2.12 Copyright 1995-2022 Jean-loup Gailly and Mark Adler
+deflate 1.2.13 Copyright 1995-2022 Jean-loup Gailly and Mark Adler
+deflate 1.3 Copyright 1995-2023 Jean-loup Gailly and Mark Adler
+deflate 1.3.1 Copyright 1995-2024 Jean-loup Gailly and Mark Adler
+inflate 1.2.11 Copyright 1995-2017 Mark Adler
+inflate 1.2.12 Copyright 1995-2022 Mark Adler
+inflate 1.2.13 Copyright 1995-2022 Mark Adler
+inflate 1.3 Copyright 1995-2023 Mark Adler
+inflate 1.3.1 Copyright 1995-2024 Mark Adler
+ deflate 1.2.11 Copyright 1995-2017 Jean-loup Gailly and Mark Adler
+ inflate 1.2.11 Copyright 1995-2017 Mark Adler
+need dictionary
+stream end
+file error
+stream error
+data error
+insufficient memory
+buffer error
+incompatible version
+invalid block type
+invalid stored block lengths
+too many length or distance symbols
+invalid code lengths set
+invalid bit length repeat
+invalid literal/lengths set
+invalid distances set
+invalid literal/length code
+invalid distance code
+invalid distance too far back
+incorrect header check
+unknown compression method
+invalid window size
+incorrect data check
+incorrect length check
+header crc mismatch
+unknown header flags set
+1.2.11
+1.2.13
+1.3.1
+libpng error: %s
+libpng warning: %s
+libjpeg
+JFIF
+Exif
+Photoshop 3.0
+Adobe
+SQLite format 3
+sqlite_master
+sqlite_sequence
+sqlite_temp_master
+CREATE TABLE sqlite_master(type text,name text,tbl_name text,rootpage int,sql text)
+OpenSSL
+OpenSSL 1.1.1
+OpenSSL 3.0.0
+SSLv3
+TLSv1
+TLSv1.1
+TLSv1.2
+TLSv1.3
+ssl_lib.c
+crypto/err/err.c
+crypto/mem.c
+crypto/evp/digest.c
+crypto/x509/x509_vfy.c
+ssl/statem/statem_clnt.c
+ssl/record/ssl3_record.c
+.\crypto\mem.c
+.\crypto\err\err.c
+Microsoft Enhanced Cryptographic Provider v1.0
+Microsoft Enhanced RSA and AES Cryptographic Provider
+Microsoft Base Cryptographic Provider v1.0
+Microsoft Strong Cryptographic Provider
+Microsoft Enhanced DSS and Diffie-Hellman Cryptographic Provider
+Microsoft Primitive Provider
+Microsoft Software Key Storage Provider
+Microsoft Smart Card Key Storage Provider
+Microsoft Platform Crypto Provider
+
+# ---------------------------------------------------------------- alphabets, tables and format strings
+ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
+ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=
+ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_
+ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
+ABCDEFGHIJKLMNOPQRSTUVWXYZ234567
+ABCDEFGHIJKLMNOPQRSTUVWXYZ
+abcdefghijklmnopqrstuvwxyz
+abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
+0123456789abcdefghijklmnopqrstuvwxyz
+0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ
+0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+0123456789abcdef
+0123456789ABCDEF
+0123456789abcdefABCDEF
+0123456789ABCDEFabcdef
+0123456789
+00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~
+!"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~
+ !"#$%&'()*+,-./0123456789:;<=>?@abcdefghijklmnopqrstuvwxyz[\]^_`abcdefghijklmnopqrstuvwxyz{|}~
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`ABCDEFGHIJKLMNOPQRSTUVWXYZ{|}~
+ !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_
+`abcdefghijklmnopqrstuvwxyz{|}~
+(null)
+(nil)
+<NULL>
+(null pointer)
+%s\%s
+%s/%s
+%s%s
+%s %s
+%s: %s
+%s=%s
+%s (%d)
+%s:%d
+%d.%d
+%d.%d.%d
+%d.%d.%d.%d
+%u.%u.%u.%u
+%02d:%02d:%02d
+%04d-%02d-%02d
+%04d-%02d-%02d %02d:%02d:%02d
+%04d/%02d/%02d %02d:%02d:%02d
+%Y-%m-%d
+%H:%M:%S
+%Y-%m-%d %H:%M:%S
+%Y-%m-%dT%H:%M:%S
+%a %b %d %H:%M:%S %Y
+%a, %d %b %Y %H:%M:%S GMT
+%m/%d/%y
+%I:%M:%S %p
+%02x
+%02X
+%04x
+%04X
+%08x
+%08X
+%016llx
+%016llX
+%016I64x
+%016I64X
+%I64d
+%I64u
+%I64x
+%lld
+%llu
+%llx
+0x%08x
+0x%08X
+0x%p
+%lu
+%ld
+%ls
+%hs
+%ws
+%.2f
+%.3f
+%.2f%%
+MM/dd/yy
+dd/MM/yy
+dddd, MMMM dd, yyyy
+dddd, MMMM d, yyyy
+HH:mm:ss
+H:mm:ss
+h:mm:ss tt
+hh:mm:ss tt
+yyyy-MM-dd
+yyyy/MM/dd
+M/d/yyyy
+M/d/yy
+MM/dd/yyyy
+dd.MM.yyyy
+yyyy-MM-dd HH:mm:ss
+yyyyMMddHHmmss
+CONOUT$
+CONIN$
+true
+false
+TRUE
+FALSE
+True
+False
+null
+NULL
+undefined
+Unknown
+unknown
+UNKNOWN
+Default
+default
+Normal
+Information
+Warning
+Success
+Failed
+Invalid parameter
+Not enough memory
+The operation completed successfully.
+The system cannot find the file specified.
+The system cannot find the path specified.
+Access is denied.
+The parameter is incorrect.
+Not enough storage is available to process this command.
+The handle is invalid.
+The data is invalid.
+More data is available.
+No more data is available.
+The specified module could not be found.
+The specified procedure could not be found.
+An attempt was made to load a program with an incorrect format.
+Insufficient system resources exist to complete the requested service.
+
+# ---------------------------------------------------------------- MSVC CRT locale tables
+american
+american english
+american-english
+australian
+belgian
+canadian
+chinese
+chinese-hongkong
+chinese-simplified
+chinese-singapore
+chinese-traditional
+dutch-belgian
+english-american
+english-aus
+english-belize
+english-can
+english-caribbean
+english-ire
+english-jamaica
+english-nz
+english-south africa
+english-trinidad y tobago
+english-uk
+english-us
+english-usa
+french-belgian
+french-canadian
+french-luxembourg
+french-swiss
+german-austrian
+german-lichtenstein
+german-luxembourg
+german-swiss
+irish-english
+italian-swiss
+norwegian
+norwegian-bokmal
+norwegian-nynorsk
+portuguese-brazilian
+spanish-argentina
+spanish-bolivia
+spanish-chile
+spanish-colombia
+spanish-costa rica
+spanish-dominican republic
+spanish-ecuador
+spanish-el salvador
+spanish-guatemala
+spanish-honduras
+spanish-mexican
+spanish-modern
+spanish-nicaragua
+spanish-panama
+spanish-paraguay
+spanish-peru
+spanish-puerto rico
+spanish-uruguay
+spanish-venezuela
+swedish-finland
+america
+britain
+england
+great britain
+holland
+hong-kong
+new-zealand
+pr china
+pr-china
+puerto-rico
+south africa
+south korea
+south-africa
+south-korea
+trinidad & tobago
+united-kingdom
+united-states
+az-AZ-Latn
+az-AZ-Cyrl
+uz-UZ-Latn
+uz-UZ-Cyrl
+sr-SP-Latn
+sr-SP-Cyrl
+bs-BA-Latn
+sr-BA-Latn
+sr-BA-Cyrl
+zh-CHS
+zh-CHT
+ja-JP
+zh-CN
+ko-KR
+zh-TW
+en-US
+en-GB
+de-DE
+fr-FR
+es-ES
+it-IT
+ru-RU
+pt-BR
+nl-NL
+
+# ---------------------------------------------------------------- fonts and UI class names
+MS Sans Serif
+Microsoft Sans Serif
+MS Shell Dlg
+MS Shell Dlg 2
+Segoe UI
+Segoe UI Symbol
+Segoe UI Emoji
+Tahoma
+Verdana
+Arial
+Arial Black
+Courier New
+Times New Roman
+Calibri
+Consolas
+Lucida Console
+Marlett
+Wingdings
+Symbol
+Button
+Static
+Edit
+ComboBox
+ListBox
+ScrollBar
+SysListView32
+SysTreeView32
+SysTabControl32
+SysHeader32
+SysLink
+SysIPAddress32
+SysDateTimePick32
+SysMonthCal32
+msctls_progress32
+msctls_trackbar32
+msctls_updown32
+msctls_statusbar32
+msctls_hotkey32
+ToolbarWindow32
+ReBarWindow32
+tooltips_class32
+RichEdit20A
+RichEdit20W
+RICHEDIT50W
+RichEdit
+MDIClient
+Shell_TrayWnd
+IME
+MSCTFIME UI
+Default IME
+OleMainThreadWndClass
+OleMainThreadWndName
+
+# ---------------------------------------------------------------- COM / OLE identifiers
+{00000000-0000-0000-C000-000000000046}
+{00020400-0000-0000-C000-000000000046}
+{00000001-0000-0000-C000-000000000046}
+{0000010C-0000-0000-C000-000000000046}
+{00000003-0000-0000-C000-000000000046}
+CLSID
+Interface
+TypeLib
+InprocServer32
+LocalServer32
+ThreadingModel
+Apartment
+Both
+Free
+ProgID
+VersionIndependentProgID

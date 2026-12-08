@@ -1,0 +1,132 @@
+{#- Shared macros. Import with: {% import "partials/macros.html.j2" as m with context %}
+    Autoescape is on: every {{ value }} below is HTML-escaped. Never add |safe to report data. -#}
+
+{% macro copy_btn(text, defanged=none, label="Copy") -%}
+<button type="button" class="copy" data-copy="{{ text }}"{% if defanged is not none and defanged != text %} data-copy-defanged="{{ defanged }}"{% endif %} title="Copy to clipboard">{{ label }}</button>
+{%- endmacro %}
+
+{% macro copy_target(target_id, label="Copy") -%}
+<button type="button" class="copy" data-copy-target="{{ target_id }}" title="Copy to clipboard">{{ label }}</button>
+{%- endmacro %}
+
+{% macro link(path, text=none, must_exist=false) -%}
+{%- set h = href(path, must_exist) if path else none -%}
+{%- set label = text if text is not none else path -%}
+{%- if h %}<a href="{{ h }}">{{ label }}</a>{% else %}<span class="path">{{ label }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro filter_box(tid, total, min_rows=2) -%}
+{%- if total >= min_rows -%}
+<div class="tools"><input type="search" class="filter" data-table="{{ tid }}" placeholder="Filter {{ total }} rows..." aria-label="Filter table"><span class="fcount" id="{{ tid }}-cnt"></span></div>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro cap_notice(total, limit=none) -%}
+{%- set lim = limit or max_rows -%}
+{%- if total > lim -%}
+<p class="notice">Showing the first {{ lim }} of {{ total }} rows (html_report option <code>max_rows</code>). The complete data is in report.json.</p>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro noise_note(rows) -%}
+{%- set n = rows|noise_count -%}
+{%- if n %}<span class="noise-note">{{ n }} noise / whitelisted row{{ "s" if n != 1 }} hidden - tick "Show noise"</span>{% endif -%}
+{%- endmacro %}
+
+{% macro sev_badge(sev) -%}
+<span class="badge sev-{{ sev|sev }}" title="severity {{ sev|to_int }}/10">{{ sev|sev }} {{ sev|to_int }}</span>
+{%- endmacro %}
+
+{% macro mitre_links(ids) -%}
+{%- for t in ids or [] -%}
+{%- set u = t|mitre_url -%}
+{%- if u %}<a class="mitre" href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ t }}</a>{% else %}<span class="mitre">{{ t }}</span>{% endif %}{{ " " if not loop.last }}
+{%- endfor -%}
+{%- endmacro %}
+
+{% macro kv_rows(rows) -%}
+<table class="kv">
+{% for k, val in rows %}
+{% if val is not none and val != "" %}
+<tr><th>{{ k }}</th><td>{{ val }}</td></tr>
+{% endif %}
+{% endfor %}
+</table>
+{%- endmacro %}
+
+{% macro empty(text) -%}<p class="empty">{{ text }}</p>{%- endmacro %}
+
+{% macro json_details(obj, label="Raw JSON", open=false) -%}
+<details class="raw"{% if open %} open{% endif %}><summary>{{ label }} ({{ obj|shape }})</summary><pre class="json">{{ obj|pjson }}</pre></details>
+{%- endmacro %}
+
+{#- ---------------------------------------------------------------------------------------
+    Generic structured renderer for plugin output (dict -> key/value table,
+    list of dicts -> table, list of scalars -> chips, long text -> <pre>).
+    --------------------------------------------------------------------------------------- -#}
+
+{% macro scalar(val, key="") -%}
+{%- if val is none -%}<span class="muted">null</span>
+{%- elif val is sameas true -%}yes
+{%- elif val is sameas false -%}no
+{%- elif val is string -%}
+{%- set h = href(val, true) if (key is pathish and val|length < 600) else none -%}
+{%- if h -%}<a href="{{ h }}" title="{{ val }}">{{ v.relpath(val, true) or val }}</a>
+{%- elif val is long_text -%}<pre class="cell">{{ val|trunc_text }}</pre>
+{%- else -%}{{ val }}
+{%- endif -%}
+{%- else -%}{{ val }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro chips(vals, key="", depth=0) -%}
+{%- if not vals -%}<span class="muted">[]</span>
+{%- else -%}
+{%- set lim = max_rows if depth <= 1 else 200 -%}
+<ul class="chips">{% for x in vals[:lim] %}<li>{{ scalar(x, key) }}</li>{% endfor %}</ul>
+{%- if vals|length > lim %}<span class="muted small">... {{ vals|length - lim }} more</span>{% endif -%}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro kv(d, depth=1) -%}
+{%- set lim = max_rows if depth <= 1 else 200 -%}
+<table class="kv">
+{% for k, val in d|items_list(lim) %}
+<tr><th>{{ k }}</th><td>{{ value(val, k, depth) }}</td></tr>
+{% endfor %}
+</table>
+{%- if d|length > lim %}<p class="notice">Showing {{ lim }} of {{ d|length }} keys.</p>{% endif -%}
+{%- endmacro %}
+
+{% macro records(rows, depth=1) -%}
+{%- set columns = rows|columns_of -%}
+{%- set tid = uid("t") -%}
+{%- set lim = max_rows if depth <= 1 else 100 -%}
+{{ filter_box(tid, rows|length, 10) }}
+<div class="tw"><table class="data" id="{{ tid }}">
+<thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for row in rows|cap(lim) %}
+<tr{% if row is noisy %} class="noise"{% endif %}>{% for c in columns %}<td>{{ value(row.get(c), c, depth) }}</td>{% endfor %}</tr>
+{% endfor %}
+</tbody></table></div>
+{%- if rows|length > lim %}<p class="notice">Showing {{ lim }} of {{ rows|length }} rows (html_report option <code>max_rows</code>).</p>{% endif -%}
+{{ noise_note(rows) }}
+{%- endmacro %}
+
+{% macro value(val, key="", depth=0) -%}
+{%- if val is scalar -%}{{ scalar(val, key) }}
+{%- elif val is mapping -%}
+{%- if not val -%}<span class="muted">{}</span>
+{%- elif depth >= 4 -%}<pre class="cell json">{{ val|pjson(20000) }}</pre>
+{%- else -%}{{ kv(val, depth + 1) }}
+{%- endif -%}
+{%- elif val is scalar_list -%}{{ chips(val, key, depth) }}
+{%- elif val is record_list and depth < 4 -%}{{ records(val, depth + 1) }}
+{%- elif val is iterable and val is not string -%}
+{%- if val|length == 0 -%}<span class="muted">[]</span>
+{%- else -%}<pre class="cell json">{{ val|pjson(20000) }}</pre>
+{%- endif -%}
+{%- else -%}{{ val }}
+{%- endif -%}
+{%- endmacro %}

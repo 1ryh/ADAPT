@@ -1,0 +1,37 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set files = v.rule_files() %}
+{% set groups = v.rules() %}
+<h3>Rule files</h3>
+{% if files %}
+<ul>
+{% for f in files %}<li>{% if f.href %}<a href="{{ f.href }}">{{ f.name }}</a>{% else %}<span class="path">{{ f.path }}</span>{% endif %}</li>
+{% endfor %}
+</ul>
+{% else %}
+{{ m.empty("No rule files were written.") }}
+{% endif %}
+{% if not groups %}
+{{ m.empty("No detection rules were generated.") }}
+{% else %}
+{% for g in groups %}
+<h3>{{ g.type }} <span class="cnt">{{ g.rules|length }}</span>{% for f in g.files %} <a class="small filelink" href="{{ f.href }}">{{ f.name }}</a>{% endfor %}</h3>
+{% for rule in g.rules|cap(none, false) %}
+{% set rid = uid("rule") %}
+<div class="rule">
+<div class="rhead">
+<strong>{{ rule.name }}</strong>
+{% if rule.validated is sameas true %}<span class="badge val-valid" title="validated">valid</span>
+{% elif rule.validated is sameas false %}<span class="badge val-invalid" title="validation failed">invalid</span>
+{% else %}<span class="badge val-none" title="no validator available">not validated</span>{% endif %}
+{{ m.copy_target(rid, "Copy rule") }}
+</div>
+{% if rule.description %}<div class="muted">{{ rule.description }}</div>{% endif %}
+{% if rule.validation_message %}<div class="small{{ ' error-box' if rule.validated is sameas false else ' muted' }}">Validation: {{ rule.validation_message }}</div>{% endif %}
+{% if rule.based_on %}<div class="small">Based on: {{ m.chips(rule.based_on, "based_on", 2) }}</div>{% endif %}
+<pre class="rulebody" id="{{ rid }}">{{ rule.content|trunc_text(100000) }}</pre>
+{% if rule.extra %}<details class="raw"><summary>Details</summary>{{ m.value(rule.extra|plain, "extra", 2) }}</details>{% endif %}
+</div>
+{% endfor %}
+{{ m.cap_notice(g.rules|length) }}
+{% endfor %}
+{% endif %}

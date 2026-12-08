@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ADAPT - Sysmon configuration for malware analysis machines
+  Sysmon 15.x, schema 4.90
+
+  Goal: maximum visibility into ONE sample on a disposable analysis VM, with
+  only the worst operating system noise filtered out. After a run, ADAPT's
+  "eventlogs" monitor reads Microsoft-Windows-Sysmon/Operational and keeps the
+  events of the sample's process tree (event ids 1, 3, 5, 7, 8, 10, 11, 12, 13,
+  14, 15, 17, 18, 19, 20, 21, 22, 23, 25, 26).
+
+  Install on an analysis VM (elevated prompt):
+      sysmon64.exe -accepteula -i adapt_sysmon_config.xml
+  Update an existing installation:
+      sysmon64.exe -c adapt_sysmon_config.xml
+
+  ADAPT never installs or applies this file by itself. It is verbose by design
+  and not meant for production machines.
+
+  Safety notes:
+    * no blocking rules: FileBlockExecutable (27) and FileBlockShredding (28)
+      are intentionally absent,
+    * deleted files are NOT archived: FileDelete (23) is switched off and
+      FileDeleteDetected (26) logs deletions without keeping copies,
+    * ClipboardChange (24) is switched off (privacy).
+
+  Sysmon filter semantics reminder:
+    onmatch="include" without rules logs nothing,
+    onmatch="exclude" without rules logs everything,
+    an event is logged when it matches an include rule and no exclude rule.
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>MD5,SHA256,IMPHASH</HashAlgorithms>
+  <CheckRevocation/>
+  <DnsLookup>False</DnsLookup>
+  <EventFiltering>
+
+    <!-- Event 1: process creation. Everything. -->
+    <RuleGroup name="ADAPT ProcessCreate" groupRelation="or">
+      <ProcessCreate onmatch="exclude"/>
+    </RuleGroup>
+
+    <!-- Event 2: file creation time changed (timestomping) in user writable places. -->
+    <RuleGroup name="ADAPT FileCreateTime" groupRelation="or">
+      <FileCreateTime onmatch="include">
+        <TargetFilename condition="begin with">C:\Users\</TargetFilename>
+        <TargetFilename condition="begin with">C:\ProgramData\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Temp\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\Tasks\</TargetFilename>
+      </FileCreateTime>
+    </RuleGroup>
+
+    <!-- Event 3: network connections minus well known operating system noise. -->
+    <RuleGroup name="ADAPT NetworkConnect" groupRelation="or">
+      <NetworkConnect onmatch="exclude">
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+        <Image condition="begin with">C:\Program Files\Windows Defender\</Image>
+        <Image condition="is">C:\Windows\System32\CompatTelRunner.exe</Image>
+        <Image condition="is">C:\Windows\System32\MoUsoCoreWorker.exe</Image>
+        <Image condition="is">C:\Windows\System32\usocoreworker.exe</Image>
+        <Image condition="is">C:\Windows\System32\SIHClient.exe</Image>
+        <Rule groupRelation="and">
+          <Image condition="contains">\AppData\Local\Microsoft\OneDrive\</Image>
+          <Image condition="end with">\OneDrive.exe</Image>
+        </Rule>
+      </NetworkConnect>
+    </RuleGroup>
+
+    <!-- Event 5: process termination. Everything. -->
+    <RuleGroup name="ADAPT ProcessTerminate" groupRelation="or">
+      <ProcessTerminate onmatch="exclude"/>
+    </RuleGroup>
+
+    <!-- Event 6: driver loads that are not validly signed by Microsoft. -->
+    <RuleGroup name="ADAPT DriverLoad" groupRelation="or">
+      <DriverLoad onmatch="exclude">
+        <Rule groupRelation="and">
+          <Signature condition="begin with">Microsoft</Signature>
+          <SignatureStatus condition="is">Valid</SignatureStatus>
+        </Rule>
+      </DriverLoad>
+    </RuleGroup>
+
+    <!-- Event 7: image loads from user writable folders, unsigned images and a few telling DLLs. -->
+    <RuleGroup name="ADAPT ImageLoad" groupRelation="or">
+      <ImageLoad onmatch="include">
+        <ImageLoaded condition="begin with">C:\Users\</ImageLoaded>
+        <ImageLoaded condition="begin with">C:\ProgramData\</ImageLoaded>
+        <ImageLoaded condition="begin with">C:\Windows\Temp\</ImageLoaded>
+        <ImageLoaded condition="begin with">C:\PerfLogs\</ImageLoaded>
+        <Signed condition="is">false</Signed>
+        <ImageLoaded condition="end with">\System.Management.Automation.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\System.Management.Automation.ni.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\clr.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\clrjit.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\dbghelp.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\dbgcore.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\vaultcli.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\samlib.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\comsvcs.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\vbscript.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\jscript.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\jscript9.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\scrrun.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\winhttp.dll</ImageLoaded>
+        <ImageLoaded condition="end with">\wininet.dll</ImageLoaded>
+      </ImageLoad>
+    </RuleGroup>
+
+    <!-- Event 8: remote thread creation (classic injection). Only console Ctrl+C handling is dropped. -->
+    <RuleGroup name="ADAPT CreateRemoteThread" groupRelation="or">
+      <CreateRemoteThread onmatch="exclude">
+        <Rule groupRelation="and">
+          <SourceImage condition="is">C:\Windows\System32\csrss.exe</SourceImage>
+          <StartFunction condition="is">CtrlRoutine</StartFunction>
+        </Rule>
+      </CreateRemoteThread>
+    </RuleGroup>
+
+    <!-- Event 9: raw disk access (bootkits, NTDS / SAM theft). Everything except Defender. -->
+    <RuleGroup name="ADAPT RawAccessRead" groupRelation="or">
+      <RawAccessRead onmatch="exclude">
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+      </RawAccessRead>
+    </RuleGroup>
+
+    <!-- Event 10: process access. LSASS access (credential dumping) and calls from unbacked memory (shellcode). -->
+    <RuleGroup name="ADAPT ProcessAccess include" groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="end with">\lsass.exe</TargetImage>
+        <CallTrace condition="contains">UNKNOWN</CallTrace>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup name="ADAPT ProcessAccess exclude" groupRelation="or">
+      <ProcessAccess onmatch="exclude">
+        <SourceImage condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</SourceImage>
+        <SourceImage condition="begin with">C:\Program Files\Windows Defender\</SourceImage>
+        <GrantedAccess condition="is">0x1000</GrantedAccess>
+        <GrantedAccess condition="is">0x1400</GrantedAccess>
+        <GrantedAccess condition="is">0x400</GrantedAccess>
+        <GrantedAccess condition="is">0x100000</GrantedAccess>
+        <GrantedAccess condition="is">0x101000</GrantedAccess>
+      </ProcessAccess>
+    </RuleGroup>
+
+    <!-- Event 11: file creation in user / temp / startup / task folders and of executable or script types. -->
+    <RuleGroup name="ADAPT FileCreate include" groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="contains">\AppData\</TargetFilename>
+        <TargetFilename condition="contains">\Temp\</TargetFilename>
+        <TargetFilename condition="contains">\Downloads\</TargetFilename>
+        <TargetFilename condition="contains">\Desktop\</TargetFilename>
+        <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Users\Public\</TargetFilename>
+        <TargetFilename condition="begin with">C:\ProgramData\</TargetFilename>
+        <TargetFilename condition="begin with">C:\PerfLogs\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\SysWOW64\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\drivers\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\wbem\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\GroupPolicy\</TargetFilename>
+        <TargetFilename condition="end with">.exe</TargetFilename>
+        <TargetFilename condition="end with">.dll</TargetFilename>
+        <TargetFilename condition="end with">.sys</TargetFilename>
+        <TargetFilename condition="end with">.scr</TargetFilename>
+        <TargetFilename condition="end with">.cpl</TargetFilename>
+        <TargetFilename condition="end with">.ocx</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.psm1</TargetFilename>
+        <TargetFilename condition="end with">.psd1</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.vbe</TargetFilename>
+        <TargetFilename condition="end with">.js</TargetFilename>
+        <TargetFilename condition="end with">.jse</TargetFilename>
+        <TargetFilename condition="end with">.wsf</TargetFilename>
+        <TargetFilename condition="end with">.wsh</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+        <TargetFilename condition="end with">.cmd</TargetFilename>
+        <TargetFilename condition="end with">.lnk</TargetFilename>
+        <TargetFilename condition="end with">.url</TargetFilename>
+        <TargetFilename condition="end with">.jar</TargetFilename>
+        <TargetFilename condition="end with">.msi</TargetFilename>
+        <TargetFilename condition="end with">.iso</TargetFilename>
+        <TargetFilename condition="end with">.img</TargetFilename>
+        <TargetFilename condition="end with">.vhd</TargetFilename>
+        <TargetFilename condition="end with">.vhdx</TargetFilename>
+        <TargetFilename condition="end with">.xll</TargetFilename>
+        <TargetFilename condition="end with">.docm</TargetFilename>
+        <TargetFilename condition="end with">.xlsm</TargetFilename>
+        <TargetFilename condition="end with">.pptm</TargetFilename>
+        <TargetFilename condition="end with">.one</TargetFilename>
+        <TargetFilename condition="end with">.job</TargetFilename>
+        <TargetFilename condition="end with">.mof</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+    <RuleGroup name="ADAPT FileCreate exclude" groupRelation="or">
+      <FileCreate onmatch="exclude">
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+        <Image condition="begin with">C:\Program Files\Windows Defender\</Image>
+        <Image condition="is">C:\Windows\servicing\TrustedInstaller.exe</Image>
+        <Image condition="begin with">C:\Windows\WinSxS\</Image>
+      </FileCreate>
+    </RuleGroup>
+
+    <!-- Events 12, 13, 14: registry changes of persistence, hijack and tampering locations. -->
+    <RuleGroup name="ADAPT RegistryEvent include" groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="contains">\Policies\Explorer\Run</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Windows NT\CurrentVersion\Winlogon\</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Windows NT\CurrentVersion\Windows\AppInit_DLLs</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Windows NT\CurrentVersion\Windows\Load</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Windows NT\CurrentVersion\Windows\Run</TargetObject>
+        <TargetObject condition="contains">\Image File Execution Options\</TargetObject>
+        <TargetObject condition="contains">\SilentProcessExit\</TargetObject>
+        <TargetObject condition="contains">\Control\Session Manager\AppCertDlls</TargetObject>
+        <TargetObject condition="contains">\Control\Session Manager\BootExecute</TargetObject>
+        <TargetObject condition="contains">\Control\Session Manager\Environment\</TargetObject>
+        <TargetObject condition="contains">\Control\Session Manager\KnownDLLs\</TargetObject>
+        <TargetObject condition="contains">\Control\Lsa\</TargetObject>
+        <TargetObject condition="contains">\Control\SecurityProviders\</TargetObject>
+        <TargetObject condition="contains">\Control\Print\Monitors\</TargetObject>
+        <TargetObject condition="contains">\Control\NetworkProvider\Order</TargetObject>
+        <TargetObject condition="contains">\Control\SafeBoot\</TargetObject>
+        <TargetObject condition="contains">\Control\Terminal Server\</TargetObject>
+        <TargetObject condition="contains">\Services\W32Time\TimeProviders\</TargetObject>
+        <TargetObject condition="end with">\ImagePath</TargetObject>
+        <TargetObject condition="end with">\ServiceDll</TargetObject>
+        <TargetObject condition="end with">\FailureCommand</TargetObject>
+        <Rule groupRelation="and">
+          <TargetObject condition="begin with">HKLM\System\CurrentControlSet\Services\</TargetObject>
+          <EventType condition="is">CreateKey</EventType>
+        </Rule>
+        <TargetObject condition="contains">\Schedule\TaskCache\Tasks\</TargetObject>
+        <TargetObject condition="contains">\Schedule\TaskCache\Tree\</TargetObject>
+        <TargetObject condition="contains">\Explorer\User Shell Folders\Startup</TargetObject>
+        <TargetObject condition="contains">\Explorer\Shell Folders\Startup</TargetObject>
+        <TargetObject condition="contains">\Explorer\Browser Helper Objects\</TargetObject>
+        <TargetObject condition="contains">\Explorer\ShellServiceObjectDelayLoad</TargetObject>
+        <TargetObject condition="contains">\Active Setup\Installed Components\</TargetObject>
+        <TargetObject condition="contains">\Environment\UserInitMprLogonScript</TargetObject>
+        <TargetObject condition="contains">\Command Processor\AutoRun</TargetObject>
+        <TargetObject condition="contains">\shell\open\command</TargetObject>
+        <TargetObject condition="contains">\shell\runas\command</TargetObject>
+        <TargetObject condition="contains">\Software\Classes\CLSID\</TargetObject>
+        <TargetObject condition="contains">_Classes\CLSID\</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Netsh\</TargetObject>
+        <TargetObject condition="contains">\Office test\Special\Perf</TargetObject>
+        <TargetObject condition="contains">\CurrentVersion\Policies\System\</TargetObject>
+        <TargetObject condition="contains">\Policies\Microsoft\Windows\PowerShell\</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Windows Defender\</TargetObject>
+        <TargetObject condition="contains">\Microsoft\AMSI\</TargetObject>
+        <TargetObject condition="contains">\Internet Settings\ProxyServer</TargetObject>
+        <TargetObject condition="contains">\Internet Settings\ProxyEnable</TargetObject>
+        <TargetObject condition="contains">\Internet Settings\AutoConfigURL</TargetObject>
+        <TargetObject condition="contains">\Microsoft\Windows\CurrentVersion\WINEVT\Channels\</TargetObject>
+        <TargetObject condition="contains">\Services\EventLog\</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <RuleGroup name="ADAPT RegistryEvent exclude" groupRelation="or">
+      <RegistryEvent onmatch="exclude">
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+        <Image condition="begin with">C:\Program Files\Windows Defender\</Image>
+        <Image condition="is">C:\Windows\servicing\TrustedInstaller.exe</Image>
+        <Image condition="begin with">C:\Windows\WinSxS\</Image>
+      </RegistryEvent>
+    </RuleGroup>
+
+    <!-- Event 15: alternate data streams (Mark of the Web, hidden payloads). Everything. -->
+    <RuleGroup name="ADAPT FileCreateStreamHash" groupRelation="or">
+      <FileCreateStreamHash onmatch="exclude"/>
+    </RuleGroup>
+
+    <!-- Events 17, 18: named pipes (C2 frameworks, lateral movement). Everything except Defender. -->
+    <RuleGroup name="ADAPT PipeEvent" groupRelation="or">
+      <PipeEvent onmatch="exclude">
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+      </PipeEvent>
+    </RuleGroup>
+
+    <!-- Events 19, 20, 21: WMI event filters, consumers and bindings. Everything. -->
+    <RuleGroup name="ADAPT WmiEvent" groupRelation="or">
+      <WmiEvent onmatch="exclude"/>
+    </RuleGroup>
+
+    <!-- Event 22: DNS queries minus reverse lookups and localhost. -->
+    <RuleGroup name="ADAPT DnsQuery" groupRelation="or">
+      <DnsQuery onmatch="exclude">
+        <QueryName condition="end with">.in-addr.arpa</QueryName>
+        <QueryName condition="end with">.ip6.arpa</QueryName>
+        <QueryName condition="is">localhost</QueryName>
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+      </DnsQuery>
+    </RuleGroup>
+
+    <!-- Event 23: FileDelete with archiving is switched off on purpose (include without rules). -->
+    <RuleGroup name="ADAPT FileDelete off" groupRelation="or">
+      <FileDelete onmatch="include"/>
+    </RuleGroup>
+
+    <!-- Event 24: clipboard capture is switched off on purpose (privacy). -->
+    <RuleGroup name="ADAPT ClipboardChange off" groupRelation="or">
+      <ClipboardChange onmatch="include"/>
+    </RuleGroup>
+
+    <!-- Event 25: process tampering (hollowing, herpaderping). Everything. -->
+    <RuleGroup name="ADAPT ProcessTampering" groupRelation="or">
+      <ProcessTampering onmatch="exclude"/>
+    </RuleGroup>
+
+    <!-- Event 26: file deletions without archiving, in user / temp / startup / task folders and of executable types. -->
+    <RuleGroup name="ADAPT FileDeleteDetected include" groupRelation="or">
+      <FileDeleteDetected onmatch="include">
+        <TargetFilename condition="contains">\AppData\</TargetFilename>
+        <TargetFilename condition="contains">\Temp\</TargetFilename>
+        <TargetFilename condition="contains">\Downloads\</TargetFilename>
+        <TargetFilename condition="contains">\Desktop\</TargetFilename>
+        <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Users\Public\</TargetFilename>
+        <TargetFilename condition="begin with">C:\ProgramData\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\System32\Tasks\</TargetFilename>
+        <TargetFilename condition="begin with">C:\Windows\Prefetch\</TargetFilename>
+        <TargetFilename condition="end with">.exe</TargetFilename>
+        <TargetFilename condition="end with">.dll</TargetFilename>
+        <TargetFilename condition="end with">.sys</TargetFilename>
+        <TargetFilename condition="end with">.ps1</TargetFilename>
+        <TargetFilename condition="end with">.vbs</TargetFilename>
+        <TargetFilename condition="end with">.js</TargetFilename>
+        <TargetFilename condition="end with">.hta</TargetFilename>
+        <TargetFilename condition="end with">.bat</TargetFilename>
+        <TargetFilename condition="end with">.cmd</TargetFilename>
+        <TargetFilename condition="end with">.evtx</TargetFilename>
+      </FileDeleteDetected>
+    </RuleGroup>
+    <RuleGroup name="ADAPT FileDeleteDetected exclude" groupRelation="or">
+      <FileDeleteDetected onmatch="exclude">
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+        <Image condition="is">C:\Windows\servicing\TrustedInstaller.exe</Image>
+        <Image condition="begin with">C:\Windows\WinSxS\</Image>
+      </FileDeleteDetected>
+    </RuleGroup>
+
+    <!-- Event 29: newly written PE files (observation only, nothing is blocked). -->
+    <RuleGroup name="ADAPT FileExecutableDetected" groupRelation="or">
+      <FileExecutableDetected onmatch="exclude">
+        <Image condition="begin with">C:\ProgramData\Microsoft\Windows Defender\Platform\</Image>
+        <Image condition="is">C:\Windows\servicing\TrustedInstaller.exe</Image>
+        <Image condition="begin with">C:\Windows\WinSxS\</Image>
+        <Image condition="is">C:\Windows\System32\MoUsoCoreWorker.exe</Image>
+      </FileExecutableDetected>
+    </RuleGroup>
+
+  </EventFiltering>
+</Sysmon>

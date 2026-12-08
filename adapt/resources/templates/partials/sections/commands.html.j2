@@ -1,0 +1,29 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set items = r.commands %}
+{% if not items %}
+{{ m.empty("No commands or scripts were recorded.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, items|length) }}
+<div class="tw"><table class="data cmds" id="{{ tid }}">
+<thead><tr><th>Kind</th><th>Command / script content</th><th>Interpreter</th><th>PID</th><th>Time</th><th>Source</th></tr></thead>
+<tbody>
+{% for c in items|cap(none, false) %}
+{% set cid = uid("cmd") %}
+<tr>
+<td>{{ c.kind }}{% for t in c.tags or [] %}<span class="tag">{{ t }}</span>{% endfor %}</td>
+<td><pre class="cmd" id="{{ cid }}">{{ c.command|trunc_text }}</pre>{{ m.copy_target(cid) }}
+{% if c.decoded and c.decoded != c.command %}
+{% set did = uid("dec") %}
+<div class="decoded"><div class="label">Decoded / de-obfuscated</div><pre class="cmd" id="{{ did }}">{{ c.decoded|trunc_text }}</pre>{{ m.copy_target(did) }}</div>
+{% endif %}
+</td>
+<td>{{ c.interpreter }}</td>
+<td>{{ c.pid if c.pid else "" }}</td>
+<td>{{ c.timestamp }}</td>
+<td>{{ c.source }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(items|length) }}
+{% endif %}

@@ -1,0 +1,52 @@
+{
+  "metadata": {
+    "file_path": "C:\\ADAPTTest\\ADAPTTest_static_sample.exe",
+    "version": "3.1.0",
+    "imagebase": 4194304,
+    "min_length": 4,
+    "language": "",
+    "language_version": "",
+    "language_selected": "",
+    "runtime": {"start_date": "2026-01-01T00:00:00", "total": 4.2, "vivisect": 2.1, "find_features": 0.3,
+                "static_strings": 0.0, "language_strings": 0.0, "stack_strings": 0.5, "decoded_strings": 1.0,
+                "tight_strings": 0.3}
+  },
+  "analysis": {
+    "enable_static_strings": false,
+    "enable_stack_strings": true,
+    "enable_tight_strings": true,
+    "enable_decoded_strings": true,
+    "functions": {"discovered": 120, "library": 30, "analyzed_stack_strings": 90, "analyzed_tight_strings": 4,
+                  "analyzed_decoded_strings": 20, "decoding_function_scores": {}}
+  },
+  "strings": {
+    "stack_strings": [
+      {"function": 4198400, "string": "kernel32.dll", "encoding": "ASCII", "program_counter": 4198480,
+       "stack_pointer": 1245000, "original_stack_pointer": 1245100, "offset": 32, "frame_offset": 100},
+      {"function": 4198400, "string": "VirtualAllocEx", "encoding": "ASCII", "program_counter": 4198520,
+       "stack_pointer": 1245000, "original_stack_pointer": 1245100, "offset": 48, "frame_offset": 84},
+      {"function": 4198912, "string": "cmd.exe /c whoami", "encoding": "UTF-16LE", "program_counter": 4199000,
+       "stack_pointer": 1244000, "original_stack_pointer": 1244200, "offset": 16, "frame_offset": 184},
+      {"function": 4198400, "string": "kernel32.dll", "encoding": "ASCII", "program_counter": 4198600,
+       "stack_pointer": 1245000, "original_stack_pointer": 1245100, "offset": 32, "frame_offset": 100}
+    ],
+    "tight_strings": [
+      {"function": 4200448, "string": "Global\\ADAPTTest-mutex-42", "encoding": "ASCII", "program_counter": 4200500,
+       "stack_pointer": 1243000, "original_stack_pointer": 1243100, "offset": 8, "frame_offset": 92}
+    ],
+    "decoded_strings": [
+      {"address": 4210688, "address_type": "GLOBAL", "string": "http://adapttest.invalid/a.exe", "encoding": "ASCII",
+       "decoded_at": 4198700, "decoding_routine": 4198600},
+      {"address": 1244800, "address_type": "STACK", "string": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\ADAPTTest",
+       "encoding": "UTF-16LE", "decoded_at": 4198760, "decoding_routine": 4198600},
+      {"address": 4210720, "address_type": "HEAP", "string": "http://adapttest.invalid/a.exe", "encoding": "ASCII",
+       "decoded_at": 4198800, "decoding_routine": 4198600},
+      {"address": 4210752, "address_type": "GLOBAL", "string": "   ", "encoding": "ASCII",
+       "decoded_at": 4198810, "decoding_routine": 4198600}
+    ],
+    "static_strings": [
+      {"string": "!This program cannot be run in DOS mode.", "offset": 78, "encoding": "ASCII"},
+      {"string": "GetProcAddress", "offset": 9000, "encoding": "ASCII"}
+    ]
+  }
+}

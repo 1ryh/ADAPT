@@ -1,0 +1,169 @@
+{
+  "meta": {
+    "timestamp": "2026-01-01T00:00:00.000000",
+    "version": "7.0.1",
+    "argv": ["capa", "-j", "ADAPTTest_static_sample.exe"],
+    "sample": {
+      "md5": "00000000000000000000000000000000",
+      "sha1": "0000000000000000000000000000000000000000",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "path": "C:\\ADAPTTest\\ADAPTTest_static_sample.exe"
+    },
+    "flavor": "static",
+    "analysis": {
+      "format": "pe",
+      "arch": "amd64",
+      "os": "windows",
+      "extractor": "VivisectFeatureExtractor",
+      "rules": ["(embedded rules)"],
+      "base_address": {"type": "absolute", "value": 5368709120},
+      "layout": {"functions": []},
+      "feature_counts": {"file": 120, "functions": []},
+      "library_functions": []
+    }
+  },
+  "rules": {
+    "contain obfuscated stackstrings": {
+      "meta": {
+        "name": "contain obfuscated stackstrings",
+        "namespace": "anti-analysis/obfuscation/string/stackstring",
+        "authors": ["ADAPT test fixture"],
+        "scopes": {"static": "basic block", "dynamic": "unsupported"},
+        "attack": [
+          {"parts": ["Defense Evasion", "Obfuscated Files or Information"], "tactic": "Defense Evasion",
+           "technique": "Obfuscated Files or Information", "subtechnique": "", "id": "T1027"}
+        ],
+        "mbc": [
+          {"parts": ["Anti-Static Analysis", "Executable Code Obfuscation", "Argument Obfuscation"],
+           "objective": "Anti-Static Analysis", "behavior": "Executable Code Obfuscation",
+           "method": "Stack Strings", "id": "B0032.017"}
+        ],
+        "references": [],
+        "examples": [],
+        "description": "",
+        "lib": false,
+        "is_subscope_rule": false,
+        "maec": {}
+      },
+      "source": "rule: (fixture)",
+      "matches": [
+        [{"type": "absolute", "value": 5368713216}, {"success": true, "node": {"type": "statement"}, "children": [], "locations": [], "captures": {}}],
+        [{"type": "absolute", "value": 5368713472}, {"success": true, "node": {"type": "statement"}, "children": [], "locations": [], "captures": {}}]
+      ]
+    },
+    "encode data using XOR": {
+      "meta": {
+        "name": "encode data using XOR",
+        "namespace": "data-manipulation/encoding/xor",
+        "authors": ["ADAPT test fixture"],
+        "scopes": {"static": "basic block", "dynamic": "call"},
+        "attack": [
+          {"parts": ["Defense Evasion", "Obfuscated Files or Information"], "tactic": "Defense Evasion",
+           "technique": "Obfuscated Files or Information", "subtechnique": "", "id": "T1027"}
+        ],
+        "mbc": [
+          {"parts": ["Defense Evasion", "Obfuscated Files or Information", "Encoding-Standard Algorithm"],
+           "objective": "Defense Evasion", "behavior": "Obfuscated Files or Information",
+           "method": "Encoding-Standard Algorithm", "id": "E1027.m02"},
+          {"parts": ["Data", "Encode Data", "XOR"], "objective": "Data", "behavior": "Encode Data",
+           "method": "XOR", "id": "C0026.002"}
+        ],
+        "lib": false,
+        "is_subscope_rule": false
+      },
+      "source": "rule: (fixture)",
+      "matches": [
+        [{"type": "absolute", "value": 5368714000}, {"success": true, "node": {"type": "statement"}, "children": [], "locations": [], "captures": {}}]
+      ]
+    },
+    "inject PE into remote process": {
+      "meta": {
+        "name": "inject PE into remote process",
+        "namespace": "host-interaction/process/inject",
+        "authors": ["ADAPT test fixture"],
+        "scopes": {"static": "function", "dynamic": "thread"},
+        "attack": [
+          {"parts": ["Defense Evasion", "Process Injection", "Portable Executable Injection"],
+           "tactic": "Defense Evasion", "technique": "Process Injection",
+           "subtechnique": "Portable Executable Injection", "id": "T1055.002"}
+        ],
+        "mbc": [],
+        "lib": false,
+        "is_subscope_rule": false
+      },
+      "source": "rule: (fixture)",
+      "matches": [
+        [{"type": "absolute", "value": 5368715000}, {"success": true, "node": {"type": "statement"}, "children": [], "locations": [], "captures": {}}]
+      ]
+    },
+    "create process on Windows": {
+      "meta": {
+        "name": "create process on Windows",
+        "namespace": "host-interaction/process/create",
+        "authors": ["ADAPT test fixture"],
+        "scopes": {"static": "basic block", "dynamic": "call"},
+        "attack": [],
+        "mbc": [
+          {"parts": ["Process", "Create Process"], "objective": "Process", "behavior": "Create Process",
+           "method": "", "id": "C0017"}
+        ],
+        "lib": false,
+        "is_subscope_rule": false
+      },
+      "source": "rule: (fixture)",
+      "matches": [
+        [{"type": "absolute", "value": 5368716000}, {"success": true, "node": {"type": "statement"}, "children": [], "locations": [], "captures": {}}]
+      ]
+    },
+    "(internal) packer file limitation": {
+      "meta": {
+        "name": "(internal) packer file limitation",
+        "namespace": "internal/limitation/file",
+        "authors": ["ADAPT test fixture"],
+        "scopes": {"static": "file", "dynamic": "file"},
+        "attack": [],
+        "mbc": [],
+        "lib": false,
+        "is_subscope_rule": false
+      },
+      "source": "rule: (fixture)",
+      "matches": [
+        [{"type": "no address"}, {"success": true, "node": {"type": "statement"}, "children": [], "locations": [], "captures": {}}]
+      ]
+    },
+    "allocate memory": {
+      "meta": {
+        "name": "allocate memory",
+        "namespace": "host-interaction/process/memory",
+        "authors": ["ADAPT test fixture"],
+        "scopes": {"static": "basic block", "dynamic": "call"},
+        "attack": [
+          {"parts": ["Execution", "Native API"], "tactic": "Execution", "technique": "Native API",
+           "subtechnique": "", "id": "T1106"}
+        ],
+        "mbc": [],
+        "lib": true,
+        "is_subscope_rule": false
+      },
+      "source": "rule: (fixture)",
+      "matches": []
+    },
+    "contain loop/subscope-rule-0": {
+      "meta": {
+        "name": "contain loop/subscope-rule-0",
+        "namespace": "",
+        "authors": ["ADAPT test fixture"],
+        "scopes": {"static": "basic block", "dynamic": "unsupported"},
+        "attack": [
+          {"parts": ["Discovery", "System Information Discovery"], "tactic": "Discovery",
+           "technique": "System Information Discovery", "subtechnique": "", "id": "T1082"}
+        ],
+        "mbc": [],
+        "lib": false,
+        "is_subscope_rule": true
+      },
+      "source": "rule: (fixture)",
+      "matches": []
+    }
+  }
+}

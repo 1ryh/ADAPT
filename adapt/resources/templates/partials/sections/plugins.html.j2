@@ -1,0 +1,23 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set items = v.plugin_status() %}
+{% if not items %}
+{{ m.empty("No plugin status recorded.") }}
+{% else %}
+<div class="sevcounts">{% for st, n in v.plugin_status_counts() %}<span class="badge st-{{ st|status_cls }}">{{ n }} {{ st|status_cls }}</span>{% endfor %}</div>
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, items|length) }}
+<div class="tw"><table class="data plugins" id="{{ tid }}">
+<thead><tr><th>Plugin</th><th>Category</th><th>Status</th><th>Duration</th><th>Message</th></tr></thead>
+<tbody>
+{% for st in items|cap(none, false) %}
+<tr>
+<td class="mono">{{ st.name }}</td>
+<td>{{ st.category }}</td>
+<td><span class="badge st-{{ st.status|status_cls }}">{{ st.status }}</span></td>
+<td>{{ st.duration|dur if st.duration else "" }}</td>
+<td>{{ st.message|trunc_text(4000) }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(items|length) }}
+{% endif %}

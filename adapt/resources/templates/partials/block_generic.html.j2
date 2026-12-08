@@ -1,0 +1,10 @@
+{% set bid = "blk-" ~ uid("b") %}
+<details class="block generic" id="{{ bid }}">
+<summary><span class="btitle">{{ b.title }}</span><code class="bkey">{{ b.key }}</code> <span class="muted small">{{ b.data|shape }}{% if not b.known %} - generic JSON view{% endif %}</span></summary>
+<div class="bbody">
+{% if error %}
+<div class="error-box">This block could not be rendered as a table ({{ error }}); showing the raw data instead.</div>
+{% endif %}
+<pre class="json generic-json">{{ b.data|pjson }}</pre>
+</div>
+</details>

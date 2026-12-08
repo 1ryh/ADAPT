@@ -1,0 +1,22 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set rows = v.mitre() %}
+{% if not rows %}
+{{ m.empty("No MITRE ATT&CK techniques were mapped by the findings.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, rows|length) }}
+<div class="tw"><table class="data mitre-table" id="{{ tid }}">
+<thead><tr><th>Technique</th><th>Max severity</th><th>Findings</th><th>Categories</th></tr></thead>
+<tbody>
+{% for row in rows|cap(none, false) %}
+<tr>
+<td>{% if row.url %}<a class="mitre" href="{{ row.url }}" target="_blank" rel="noopener noreferrer">{{ row.id }}</a>{% else %}<span class="mitre">{{ row.id }}</span>{% endif %}</td>
+<td>{{ m.sev_badge(row.max_severity) }}</td>
+<td>{% for f in row.findings %}<div>{{ f.name }} <span class="muted small">({{ f.severity|sev }})</span></div>{% endfor %}</td>
+<td>{{ row.categories|joinx }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(rows|length) }}
+<p class="muted small">Technique links open the MITRE ATT&amp;CK knowledge base (attack.mitre.org) - the only external links in this report.</p>
+{% endif %}

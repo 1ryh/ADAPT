@@ -1,0 +1,28 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set groups = v.iocs() %}
+{% if not groups %}
+{{ m.empty("No indicators of compromise were extracted.") }}
+{% else %}
+<p class="muted small">Tick <em>Defang IOCs</em> in the sidebar to display and copy network indicators defanged (hxxp, [.]). Whitelisted indicators are hidden unless <em>Show noise</em> is ticked and are never included in "Copy all".</p>
+{% for g in groups %}
+<div class="iocgroup">
+<h3>{{ g.type }} <span class="cnt">{{ g.count }}</span>
+{% if g.copy_all %}{{ m.copy_btn(g.copy_all, g.copy_all_defanged, "Copy all") }}{% endif %}{{ m.noise_note(g.rows) }}</h3>
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, g.rows|length, 6) }}
+<div class="tw"><table class="data iocs" id="{{ tid }}">
+<thead><tr><th>Value</th><th>Confidence</th><th>Sources</th><th>Context</th></tr></thead>
+<tbody>
+{% for row in g.rows|cap %}
+<tr class="{{ 'noise' if row.whitelisted else '' }}">
+<td><code>{% if row.defanged and row.defanged != row.value %}<span class="v-raw">{{ row.value|trunc_text(4000) }}</span><span class="v-def">{{ row.defanged|trunc_text(4000) }}</span>{% else %}{{ row.value|trunc_text(4000) }}{% endif %}</code>{{ m.copy_btn(row.value, row.defanged) }}{% if row.whitelisted %}<span class="tag">whitelisted</span>{% endif %}</td>
+<td>{{ row.confidence }}</td>
+<td>{{ row.sources|joinx }}</td>
+<td>{{ row.context|trunc_text(2000) }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(g.rows|length) }}
+</div>
+{% endfor %}
+{% endif %}

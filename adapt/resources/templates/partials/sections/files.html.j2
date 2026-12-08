@@ -1,0 +1,59 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set items = v.files() %}
+<h3>File system activity</h3>
+{% if not items %}
+{{ m.empty("No file system activity was recorded.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, items|length) }}{{ m.noise_note(items) }}
+<div class="tw"><table class="data files" id="{{ tid }}">
+<thead><tr><th>Action</th><th>Path</th><th>Size</th><th>Hashes</th><th>Type</th><th>Process</th><th>Time</th><th>Preserved copy</th></tr></thead>
+<tbody>
+{% for row in items|cap %}
+{% set f = row.f %}
+<tr class="{{ 'noise' if row.noise else '' }}">
+<td>{{ f.action }}{% if f.attributed %}<span class="tag">attributed</span>{% endif %}{% if f.is_executable %}<span class="tag">executable</span>{% endif %}{% if row.noise %}<span class="tag">noise</span>{% endif %}</td>
+<td><code>{{ f.path }}</code>{% if f.new_path %} &rarr; <code>{{ f.new_path }}</code>{% endif %}</td>
+<td>{{ f.size|hsize if f.size else "" }}</td>
+<td class="mono small">{% if f.sha256 %}<div>SHA-256 {{ f.sha256 }}{{ m.copy_btn(f.sha256) }}</div>{% endif %}{% if f.sha1 %}<div>SHA-1 {{ f.sha1 }}</div>{% endif %}{% if f.md5 %}<div>MD5 {{ f.md5 }}</div>{% endif %}</td>
+<td>{{ f.file_type }}</td>
+<td>{{ f.process }}{% if f.pid %} ({{ f.pid }}){% endif %}</td>
+<td>{{ f.timestamp }}</td>
+<td>{% if f.dropped_copy %}{% if row.copy_href %}<a href="{{ row.copy_href }}">{{ f.dropped_copy|basename }}</a>{% else %}<span class="path">{{ f.dropped_copy }}</span>{% endif %}{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(items|length) }}
+{% endif %}
+{% set dropped = v.dropped() %}
+<h3>Dropped files</h3>
+{% if dropped %}
+{% if dropped is record_list %}{{ m.records(dropped, 1) }}{% else %}{{ m.value(dropped, "dropped_files", 0) }}{% endif %}
+{% else %}
+{{ m.empty("No dropped files were preserved.") }}
+{% endif %}
+{% set matches = v.yara_matches() %}
+<h3>YARA matches (sample)</h3>
+{% if matches %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, matches|length) }}
+<div class="tw"><table class="data yara" id="{{ tid }}">
+<thead><tr><th>Rule</th><th>Namespace</th><th>Tags</th><th>Meta</th><th>Matched strings</th></tr></thead>
+<tbody>
+{% for y in matches|cap(none, false) %}
+{% if y is mapping %}
+<tr>
+<td><strong>{{ y.get("rule") }}</strong></td>
+<td>{{ y.get("namespace") }}</td>
+<td>{{ m.value(y.get("tags") or [], "tags", 2) }}</td>
+<td>{% if y.get("meta") %}{{ m.value(y.get("meta"), "meta", 2) }}{% endif %}</td>
+<td>{% if y.get("strings") %}{{ m.value(y.get("strings"), "strings", 2) }}{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="5">{{ y }}</td></tr>
+{% endif %}
+{% endfor %}
+</tbody></table></div>
+{% else %}
+{{ m.empty("No YARA rule matched the sample (or the YARA scan did not run).") }}
+{% endif %}

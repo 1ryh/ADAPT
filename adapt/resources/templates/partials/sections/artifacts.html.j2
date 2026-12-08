@@ -1,0 +1,23 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set rows = v.artifacts() %}
+{% if not rows %}
+{{ m.empty("No artifacts were collected.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, rows|length) }}
+<div class="tw"><table class="data artifacts" id="{{ tid }}">
+<thead><tr><th>Kind</th><th>File</th><th>Description</th><th>Size</th><th>SHA-256</th></tr></thead>
+<tbody>
+{% for row in rows|cap(none, false) %}
+{% set a = row.a %}
+<tr>
+<td>{{ a.kind }}</td>
+<td>{% if row.href %}<a href="{{ row.href }}">{{ a.path|basename }}</a> <span class="muted small">{{ a.path }}</span>{% else %}<span class="path">{{ a.path }}</span> <span class="muted small">(outside the report folder)</span>{% endif %}</td>
+<td>{{ a.description }}</td>
+<td>{{ row.size }}</td>
+<td class="mono small">{{ a.sha256 }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(rows|length) }}
+{% endif %}

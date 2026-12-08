@@ -1,0 +1,25 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set items = r.registry %}
+{% if not items %}
+{{ m.empty("No registry activity was recorded.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, items|length) }}{{ m.noise_note(items) }}
+<div class="tw"><table class="data registry" id="{{ tid }}">
+<thead><tr><th>Action</th><th>Key</th><th>Value name</th><th>Data</th><th>Type</th><th>Process</th><th>Time</th><th>Source</th></tr></thead>
+<tbody>
+{% for e in items|cap %}
+<tr class="{{ 'noise' if e is noisy else '' }}{{ ' attributed' if e.attributed else '' }}">
+<td>{{ e.action }}{% if e.attributed %}<span class="tag" title="confirmed to originate from the sample's process tree">attributed</span>{% endif %}{% if e is noisy %}<span class="tag">noise</span>{% endif %}</td>
+<td><code>{{ e.key }}</code>{% if e.new_name %} &rarr; <code>{{ e.new_name }}</code>{% endif %}</td>
+<td>{{ e.value_name }}</td>
+<td>{% if e.old_data %}<span class="old">{{ e.old_data|trunc_text(2000) }}</span> &rarr; {% endif %}<code>{{ e.data|trunc_text(4000) }}</code></td>
+<td>{{ e.data_type }}</td>
+<td>{{ e.process }}{% if e.pid %} ({{ e.pid }}){% endif %}</td>
+<td>{{ e.timestamp }}</td>
+<td>{{ (e.sources or [e.source])|joinx }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(items|length) }}
+{% endif %}

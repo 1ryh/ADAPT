@@ -1,0 +1,24 @@
+{
+  "name": "manalyze",
+  "title": "Manalyze",
+  "description": "Static PE analyzer: compilers, packers, suspicious imports, resources, crypto constants, mitigations and overlay (offline plugins only - no VirusTotal). Skipped when Manalyze is not installed.",
+  "executable": "manalyze.exe",
+  "search": [
+    "C:\\Tools\\Manalyze\\manalyze.exe",
+    "C:\\Tools\\Manalyze\\bin\\manalyze.exe",
+    "C:\\Tools\\manalyze*\\manalyze.exe",
+    "C:\\Tools\\manalyze*\\bin\\manalyze.exe",
+    "%ProgramFiles%\\Manalyze\\manalyze.exe",
+    "%ProgramFiles%\\Manalyze\\bin\\manalyze.exe"
+  ],
+  "args": [
+    "--output=json",
+    "--hashes",
+    "--plugins=compilers,peid,strings,findcrypt,cryptoaddress,packer,imports,resources,mitigation,overlay,authenticode",
+    "{sample}"
+  ],
+  "timeout": 180,
+  "applies_to": ["pe_*"],
+  "output": "json",
+  "enabled": true
+}

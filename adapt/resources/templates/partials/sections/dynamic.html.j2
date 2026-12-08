@@ -1,0 +1,10 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set blocks = v.dynamic_blocks() %}
+{% if not blocks %}
+{{ m.empty("No dynamic analysis data (the sample was not executed or no monitor produced output).") }}
+{% else %}
+<p class="muted small">Raw data of the dynamic monitors. Correlated results are shown in the Processes, Registry, Files and Network sections; unknown monitor output is shown as pretty-printed JSON.</p>
+{% for b in blocks %}
+{{ render_block(b) }}
+{% endfor %}
+{% endif %}

@@ -1,0 +1,213 @@
+# ADAPT behaviour signatures - Persistence (ATT&CK TA0003)
+#
+# Format (docs/PLUGIN_DEVELOPMENT.md section 5) - a top-level `signatures:` list, each entry:
+#   id            unique id (ADAPT-<PACK>-NNN). A file loaded later with the same id replaces the
+#                 signature; `{id: ..., enabled: false}` switches it off.
+#   name, description, severity (1-10), category, mitre: [Txxxx or Txxxx.yyy]
+#   match         any (default) | all - how the conditions combine
+#   min_count     optional, signature level: N distinct matching values over all satisfied conditions
+#   include_noise optional (default false): also test observations flagged as noise / whitelisted
+#   conditions    list of {field, <operator>: value | [values], exclude, action, min_count, include_noise}
+# Operators: equals, contains, startswith, endswith, regex - always case-insensitive; a list means
+#   "any of"; several operators in one condition must all match. In single-quoted YAML backslashes are
+#   literal: plain operators use '\Run', a regex needs '\\Run' ('' is a literal quote).
+# exclude:   mapping (or list of mappings) with the same operators - matching values are dropped;
+#            `field:` inside an exclude tests another attribute of the same process/registry event.
+# action:    registry.* -> key_created key_deleted value_set value_modified value_deleted renamed
+#            file.path  -> created modified deleted renamed
+# min_count: (condition level) N distinct matching values are required.
+# Fields: process.image|name|command_line|parent_image, command, registry.key|value_name|data|path,
+#   file.path, network.domain|ip|port|url|user_agent|ja3, ioc.<type>, mutex, pipe, string, import, api, yara
+# Severity: 1-3 context / discovery, 4 suspicious, 5-6 likely malicious, 7-8 malicious, 9-10 critical.
+# Own packs: put *.yaml files into `signatures\` next to ADAPT.exe or into %APPDATA%\ADAPT\signatures.
+
+signatures:
+  - id: ADAPT-PERS-001
+    name: Registry Run key persistence
+    description: >-
+      The sample created or changed an autostart entry under a Run / RunOnce / RunServices key (or the
+      Explorer policy Run key), so its payload starts at every logon.
+    severity: 7
+    category: persistence
+    mitre: [T1547.001]
+    conditions:
+      - field: registry.key
+        regex: '\\Software\\(Wow6432Node\\)?Microsoft\\Windows\\CurrentVersion\\(Run|RunOnce|RunOnceEx|RunServices|RunServicesOnce|Policies\\Explorer\\Run)$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '\\Microsoft\\(OneDrive|Teams)\\[^"]*(OneDrive|Update|Teams)\.exe'
+      - field: command
+        regex:
+          - '\breg(\.exe)?["'']?\s+add\s+["'']?(HKCU|HKLM|HKEY_CURRENT_USER|HKEY_LOCAL_MACHINE)\\Software\\(Wow6432Node\\)?Microsoft\\Windows\\CurrentVersion\\(Run|RunOnce|RunServices)'
+          - '\b(New|Set)-ItemProperty\b.*\\CurrentVersion\\Run'
+
+  - id: ADAPT-PERS-002
+    name: Startup folder persistence
+    description: A file was written to (or copied into) a Startup folder, so it runs at every logon.
+    severity: 7
+    category: persistence
+    mitre: [T1547.001]
+    conditions:
+      - field: file.path
+        contains: '\Start Menu\Programs\Startup\'
+        action: [created, modified, renamed]
+        exclude:
+          endswith: '\desktop.ini'
+      - field: command
+        regex: '\b(copy|move|xcopy|robocopy|copy-item|move-item)\b.*\\Start Menu\\Programs\\Startup\b'
+
+  - id: ADAPT-PERS-003
+    name: Scheduled task created
+    description: >-
+      A scheduled task was created (schtasks /create, Register-ScheduledTask or a new task definition
+      file) - a common way to persist or to run a payload with other privileges.
+    severity: 7
+    category: persistence
+    mitre: [T1053.005]
+    conditions:
+      - field: command
+        regex:
+          - '\bschtasks(\.exe)?["'']?\s+(.*\s)?[/-]create\b'
+          - '\bRegister-ScheduledTask\b'
+      - field: ioc.scheduled_task
+        regex: '\S'
+        exclude:
+          regex: '^\\?(Microsoft|OneDrive|MicrosoftEdgeUpdate|GoogleUpdate|Mozilla|NvTm|NVIDIA)'
+      - field: file.path
+        contains: '\System32\Tasks\'
+        action: [created, modified]
+        exclude:
+          regex: '\\System32\\Tasks\\(Microsoft|OneDrive|MicrosoftEdgeUpdate|GoogleUpdate|Mozilla|NvTm|NVIDIA)'
+
+  - id: ADAPT-PERS-004
+    name: Windows service created or reconfigured
+    description: >-
+      A Windows service was installed or its binary changed (sc create/config binPath=, New-Service, or a
+      new Services\<name>\ImagePath / ServiceDll value written by the sample).
+    severity: 7
+    category: persistence
+    mitre: [T1543.003]
+    conditions:
+      - field: command
+        regex:
+          - '\bsc(\.exe)?["'']?\s+(\\\\\S+\s+)?(create|config)\s+\S+.*\bbinpath='
+          - '\bNew-Service\b'
+          - '\bSet-Service\b.*-BinaryPathName\b'
+      - field: registry.path
+        regex: '\\CurrentControlSet\\Services\\[^\\]+\\(ImagePath|Parameters\\ServiceDll)$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '\\(Windows Defender|DriverStore|Microsoft\\Edge|Microsoft\\EdgeUpdate|Google|Mozilla|NVIDIA)\\'
+
+  - id: ADAPT-PERS-005
+    name: Winlogon helper or logon script persistence
+    description: >-
+      The Winlogon Shell / Userinit / Notify entries or the UserInitMprLogonScript value were changed, so
+      code runs whenever a user logs on.
+    severity: 7
+    category: persistence
+    mitre: [T1547.004, T1037.001]
+    conditions:
+      - field: registry.path
+        regex: '\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\(Shell|Userinit|Taskman|AppSetup|VmApplet)$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '^("?C:\\Windows\\system32\\)?(explorer|userinit|sihost)\.exe"?,?$'
+      - field: registry.key
+        regex: '\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\Notify\\[^\\]+$'
+        action: [key_created, value_set, value_modified]
+      - field: registry.path
+        endswith: '\Environment\UserInitMprLogonScript'
+        action: [value_set, value_modified]
+      - field: command
+        regex:
+          - 'UserInitMprLogonScript'
+          - '\\Winlogon["'']?\s+/v\s+["'']?(Shell|Userinit)\b.*\s/d\s'
+
+  - id: ADAPT-PERS-006
+    name: Image File Execution Options injection
+    description: >-
+      A Debugger / GlobalFlag value under Image File Execution Options or a SilentProcessExit monitor was
+      set, so another program is started whenever the target executable runs or exits.
+    severity: 7
+    category: persistence
+    mitre: [T1546.012]
+    conditions:
+      - field: registry.path
+        regex:
+          - '\\Image File Execution Options\\[^\\]+\\(Debugger|GlobalFlag)$'
+          - '\\SilentProcessExit\\[^\\]+\\(MonitorProcess|ReportingMode)$'
+        action: [value_set, value_modified]
+      - field: command
+        regex: '(Image File Execution Options|SilentProcessExit)\\[^\\]+["'']?\s+/v\s+["'']?(Debugger|GlobalFlag|MonitorProcess)\b'
+
+  - id: ADAPT-PERS-007
+    name: AppInit / AppCert / Netsh helper DLL registered
+    description: >-
+      A DLL was registered so that it is loaded into many processes (AppInit_DLLs, AppCertDlls) or into
+      netsh.exe (helper DLL).
+    severity: 7
+    category: persistence
+    mitre: [T1546.010, T1546.009, T1546.007]
+    conditions:
+      - field: registry.path
+        regex: '\\Microsoft\\Windows NT\\CurrentVersion\\Windows\\(AppInit_DLLs|LoadAppInit_DLLs)$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '^(0|0x0+)$'
+      - field: registry.key
+        regex:
+          - '\\Control\\Session Manager\\AppCertDlls$'
+          - '\\Software\\(Wow6432Node\\)?Microsoft\\NetSh$'
+        action: [value_set, value_modified]
+      - field: command
+        regex: '\bnetsh(\.exe)?["'']?\s+add\s+helper\b'
+
+  - id: ADAPT-PERS-008
+    name: WMI event subscription persistence
+    description: >-
+      A permanent WMI event filter / consumer / binding was created (or a MOF file compiled), which runs a
+      command when a system event occurs.
+    severity: 7
+    category: persistence
+    mitre: [T1546.003]
+    conditions:
+      - field: command
+        regex:
+          - '\b(__EventFilter|__FilterToConsumerBinding|CommandLineEventConsumer|ActiveScriptEventConsumer)\b'
+          - '\b(Set-WmiInstance|New-CimInstance)\b.*root[\\/]subscription'
+          - '\bmofcomp(\.exe)?["'']?\s+\S+'
+
+  - id: ADAPT-PERS-009
+    name: COM object hijacking in the user hive
+    description: >-
+      An InprocServer32 / LocalServer32 / TreatAs entry for a CLSID was written to the current user's
+      Classes hive, which takes precedence over the system registration (COM hijacking).
+    severity: 6
+    category: persistence
+    mitre: [T1546.015]
+    conditions:
+      - field: registry.key
+        regex: '^(HKCU|HKEY_CURRENT_USER|HKU|HKEY_USERS|\\REGISTRY\\USER)\\(.*\\)?(Software\\Classes|[^\\]*_Classes)\\(Wow6432Node\\)?CLSID\\\{[0-9a-f-]{36}\}\\(InprocServer32|LocalServer32|TreatAs|ScriptletURL)$'
+        action: [value_set, value_modified]
+        exclude:
+          field: registry.data
+          regex: '\\(Microsoft\\OneDrive|Microsoft\\Teams|Microsoft\\Edge|Google\\Chrome|Mozilla Firefox|Dropbox)\\'
+
+  - id: ADAPT-PERS-010
+    name: Local account created or added to a group
+    description: >-
+      A local user account was created or added to a (privileged) group, e.g. net user /add,
+      net localgroup administrators /add, New-LocalUser or Add-LocalGroupMember.
+    severity: 7
+    category: persistence
+    mitre: [T1136.001, T1098]
+    conditions:
+      - field: command
+        regex:
+          - '\bnet1?(\.exe)?["'']?\s+(user|localgroup|group)\b.*\s/add\b'
+          - '\b(New-LocalUser|Add-LocalGroupMember)\b'

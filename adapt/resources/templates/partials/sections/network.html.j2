@@ -1,0 +1,94 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set net = v.network() %}
+<table class="kv">
+{% if net.backend %}<tr><th>Capture backend</th><td>{{ net.backend }}</td></tr>{% endif %}
+{% if net.interface %}<tr><th>Interface</th><td>{{ net.interface }}</td></tr>{% endif %}
+{% if net.packets %}<tr><th>Packets captured</th><td>{{ net.packets }}</td></tr>{% endif %}
+<tr><th>Packet capture</th><td>{% if net.pcaps %}{% for p in net.pcaps %}{% if p.href %}<a href="{{ p.href }}">{{ p.name }}</a>{% else %}<span class="path">{{ p.path }}</span>{% endif %}{{ ", " if not loop.last }}{% endfor %}{% else %}<span class="muted">none</span>{% endif %}</td></tr>
+</table>
+{% if net.errors %}
+<div class="error-box">Capture problems:<ul>{% for e in net.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+<h3>DNS queries ({{ net.dns|length }})</h3>
+{% if net.dns %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, net.dns|length) }}{{ m.noise_note(net.dns) }}
+<div class="tw"><table class="data dns" id="{{ tid }}">
+<thead><tr><th>Query</th><th>Type</th><th>Answers</th><th>Rcode</th><th>Process</th><th>Time</th><th>Source</th></tr></thead>
+<tbody>
+{% for d in net.dns|cap %}
+<tr class="{{ 'noise' if d is noisy else '' }}">
+<td><code>{{ d.query }}</code>{% if d.whitelisted %}<span class="tag">whitelisted</span>{% endif %}{% if d.attributed %}<span class="tag">attributed</span>{% endif %}</td>
+<td>{{ d.qtype }}</td><td>{{ d.answers|joinx }}</td><td>{{ d.rcode }}</td>
+<td>{{ d.process }}{% if d.pid %} ({{ d.pid }}){% endif %}</td><td>{{ d.timestamp }}</td><td>{{ (d.sources or [d.source])|joinx }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(net.dns|length) }}
+{% else %}{{ m.empty("No DNS queries.") }}{% endif %}
+
+<h3>HTTP requests ({{ net.http|length }})</h3>
+{% if net.http %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, net.http|length) }}{{ m.noise_note(net.http) }}
+<div class="tw"><table class="data http" id="{{ tid }}">
+<thead><tr><th>Method</th><th>URL</th><th>Status</th><th>User agent</th><th>Destination</th><th>Process</th><th>Time</th></tr></thead>
+<tbody>
+{% for h in net.http|cap %}
+<tr class="{{ 'noise' if h is noisy else '' }}">
+<td>{{ h.method }}</td>
+<td><code>{{ h.url or (h.host ~ h.uri) }}</code>{% if h.whitelisted %}<span class="tag">whitelisted</span>{% endif %}
+{% if h.headers or h.body_preview %}<details><summary class="small">Headers / body</summary>{% if h.headers %}{{ m.value(h.headers, "headers", 2) }}{% endif %}{% if h.body_preview %}<pre class="cell">{{ h.body_preview|trunc_text(4000) }}</pre>{% endif %}</details>{% endif %}</td>
+<td>{{ h.response_status or "" }}{% if h.response_content_type %} <span class="muted small">{{ h.response_content_type }}</span>{% endif %}</td>
+<td><code>{{ h.user_agent }}</code></td>
+<td>{{ h.dst_ip|endpoint(h.dst_port) }}</td>
+<td>{{ h.process }}{% if h.pid %} ({{ h.pid }}){% endif %}</td><td>{{ h.timestamp }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(net.http|length) }}
+{% else %}{{ m.empty("No HTTP requests.") }}{% endif %}
+
+<h3>TLS sessions ({{ net.tls|length }})</h3>
+{% if net.tls %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, net.tls|length) }}{{ m.noise_note(net.tls) }}
+<div class="tw"><table class="data tls" id="{{ tid }}">
+<thead><tr><th>SNI</th><th>Destination</th><th>Version</th><th>JA3</th><th>JA3S</th><th>Certificate</th><th>Process</th><th>Time</th></tr></thead>
+<tbody>
+{% for t in net.tls|cap %}
+<tr class="{{ 'noise' if t is noisy else '' }}">
+<td><code>{{ t.sni }}</code>{% if t.whitelisted %}<span class="tag">whitelisted</span>{% endif %}</td>
+<td>{{ t.dst_ip|endpoint(t.dst_port) }}</td><td>{{ t.tls_version }}</td>
+<td class="mono small">{{ t.ja3 }}</td><td class="mono small">{{ t.ja3s }}</td>
+<td>{% if t.cert_subject %}<div>Subject: {{ t.cert_subject }}</div>{% endif %}{% if t.cert_issuer %}<div class="muted small">Issuer: {{ t.cert_issuer }}</div>{% endif %}</td>
+<td>{{ t.process }}{% if t.pid %} ({{ t.pid }}){% endif %}</td><td>{{ t.timestamp }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(net.tls|length) }}
+{% else %}{{ m.empty("No TLS sessions.") }}{% endif %}
+
+<h3>Connections ({{ net.connections|length }})</h3>
+{% if net.connections %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, net.connections|length) }}{{ m.noise_note(net.connections) }}
+<div class="tw"><table class="data conns" id="{{ tid }}">
+<thead><tr><th>Proto</th><th>Destination</th><th>Domain</th><th>App</th><th>State</th><th>Packets</th><th>Bytes out / in</th><th>Source</th><th>Process</th><th>First / last seen</th><th>Payload (hex)</th></tr></thead>
+<tbody>
+{% for c in net.connections|cap %}
+<tr class="{{ 'noise' if c is noisy else '' }}">
+<td>{{ c.protocol }}</td>
+<td><code>{{ c.dst_ip|endpoint(c.dst_port) }}</code>{% if c.whitelisted %}<span class="tag">whitelisted</span>{% endif %}</td>
+<td>{{ c.domain }}</td><td>{{ c.app_protocol }}</td><td>{{ c.state }}</td><td>{{ c.packets or "" }}</td>
+<td>{{ c.bytes_out|hsize if c.bytes_out else "0" }} / {{ c.bytes_in|hsize if c.bytes_in else "0" }}</td>
+<td>{{ c.src_ip|endpoint(c.src_port) }}</td>
+<td>{{ c.process }}{% if c.pid %} ({{ c.pid }}){% endif %}</td>
+<td class="small">{{ c.first_seen }}{% if c.last_seen and c.last_seen != c.first_seen %}<br>{{ c.last_seen }}{% endif %}</td>
+<td class="mono small">{{ c.payload_preview|trunc_text(200) }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(net.connections|length) }}
+{% else %}{{ m.empty("No connections.") }}{% endif %}

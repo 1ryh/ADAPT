@@ -1,0 +1,34 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set items = v.findings() %}
+{% if not items %}
+{{ m.empty("No findings - no behaviour signature matched.") }}
+{% else %}
+<div class="sevcounts">{% for name, n in v.severity_counts() %}<span class="badge sev-{{ name }}">{{ n }} {{ name }}</span>{% endfor %}</div>
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, items|length) }}
+<div class="tw"><table class="data findings" id="{{ tid }}">
+<thead><tr><th>Severity</th><th>Finding</th><th>Category</th><th>MITRE ATT&amp;CK</th><th>Source</th></tr></thead>
+<tbody>
+{% for f in items|cap %}
+<tr>
+<td>{{ m.sev_badge(f.severity) }}</td>
+<td><div class="fname">{{ f.name }}</div><div class="muted small mono">{{ f.id }}</div>
+{% if f.description %}<div class="fdesc">{{ f.description }}</div>{% endif %}
+{% if f.evidence %}
+<details class="evidence"{% if f.evidence|length <= 10 %} open{% endif %}><summary>Evidence ({{ f.evidence|length }})</summary>
+<ul>
+{% for e in f.evidence[:max_evidence] %}<li><code>{{ e }}</code></li>
+{% endfor %}
+</ul>
+{% if f.evidence|length > max_evidence %}<p class="notice">{{ f.evidence|length - max_evidence }} more evidence lines in report.json (html_report option <code>max_evidence</code>).</p>{% endif %}
+</details>
+{% endif %}
+</td>
+<td>{{ f.category }}</td>
+<td>{{ m.mitre_links(f.mitre) }}</td>
+<td>{{ f.source }}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(items|length) }}
+{% endif %}

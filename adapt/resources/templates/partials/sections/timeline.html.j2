@@ -1,0 +1,21 @@
+{% import "partials/macros.html.j2" as m with context %}
+{% set rows = v.timeline() %}
+{% if not rows %}
+{{ m.empty("No timeline events.") }}
+{% else %}
+{% set tid = uid("t") %}
+{{ m.filter_box(tid, rows|length) }}{{ m.noise_note(rows) }}
+<div class="tw"><table class="data timeline" id="{{ tid }}">
+<thead><tr><th>Time</th><th>Type</th><th>Event</th><th>Details</th></tr></thead>
+<tbody>
+{% for e in rows|cap(none, false) %}
+<tr class="{{ 'noise' if e.noise else '' }}">
+<td class="small mono">{{ e.ts }}</td>
+<td>{{ e.kind }}</td>
+<td>{{ e.desc|trunc_text(4000) }}</td>
+<td class="small">{% if e.extra %}<code>{{ e.extra|cjson(600) }}</code>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody></table></div>
+{{ m.cap_notice(rows|length) }}
+{% endif %}

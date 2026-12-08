@@ -1,0 +1,147 @@
+# ADAPT behaviour signatures - Collection (ATT&CK TA0009)
+#
+# Format (docs/PLUGIN_DEVELOPMENT.md section 5) - a top-level `signatures:` list, each entry:
+#   id            unique id (ADAPT-<PACK>-NNN). A file loaded later with the same id replaces the
+#                 signature; `{id: ..., enabled: false}` switches it off.
+#   name, description, severity (1-10), category, mitre: [Txxxx or Txxxx.yyy]
+#   match         any (default) | all - how the conditions combine
+#   min_count     optional, signature level: N distinct matching values over all satisfied conditions
+#   include_noise optional (default false): also test observations flagged as noise / whitelisted
+#   conditions    list of {field, <operator>: value | [values], exclude, action, min_count, include_noise}
+# Operators: equals, contains, startswith, endswith, regex - always case-insensitive; a list means
+#   "any of"; several operators in one condition must all match. In single-quoted YAML backslashes are
+#   literal: plain operators use '\Run', a regex needs '\\Run' ('' is a literal quote).
+# exclude:   mapping (or list of mappings) with the same operators - matching values are dropped;
+#            `field:` inside an exclude tests another attribute of the same process/registry event.
+# action:    registry.* -> key_created key_deleted value_set value_modified value_deleted renamed
+#            file.path  -> created modified deleted renamed
+# min_count: (condition level) N distinct matching values are required.
+# Fields: process.image|name|command_line|parent_image, command, registry.key|value_name|data|path,
+#   file.path, network.domain|ip|port|url|user_agent|ja3, ioc.<type>, mutex, pipe, string, import, api, yara
+# Severity: 1-3 context / discovery, 4 suspicious, 5-6 likely malicious, 7-8 malicious, 9-10 critical.
+# Own packs: put *.yaml files into `signatures\` next to ADAPT.exe or into %APPDATA%\ADAPT\signatures.
+
+signatures:
+  - id: ADAPT-COLL-001
+    name: Keyboard capture capability
+    description: >-
+      The sample imports or calls two or more keyboard-state / hook APIs (SetWindowsHookEx,
+      GetAsyncKeyState, GetKeyboardState, raw input). Common in games and UI toolkits, but also the
+      building blocks of keyloggers - context only.
+    severity: 3
+    category: collection
+    mitre: [T1056.001]
+    conditions:
+      - field: import
+        min_count: 2
+        regex: '^(SetWindowsHookEx[AW]?|GetAsyncKeyState|GetKeyboardState|RegisterRawInputDevices|GetRawInputData)$'
+      - field: api
+        min_count: 2
+        regex: '^(SetWindowsHookEx|GetAsyncKeyState|GetKeyboardState|GetRawInputData)[AW]?$'
+
+  - id: ADAPT-COLL-002
+    name: Screen capture by script
+    description: A command captured the screen (System.Drawing Graphics.CopyFromScreen / Bitmap screenshots), typical for spyware and RATs.
+    severity: 5
+    category: collection
+    mitre: [T1113]
+    conditions:
+      - field: command
+        regex:
+          - '\bCopyFromScreen\b'
+          - '(?s)^(?=.*\bSystem\.Drawing\.Bitmap\b)(?=.*\bPrimaryScreen\b)'
+
+  - id: ADAPT-COLL-003
+    name: Clipboard read by script
+    description: A command read the clipboard (Get-Clipboard, Windows.Forms.Clipboard GetText) - used to steal copied passwords or crypto addresses.
+    severity: 4
+    category: collection
+    mitre: [T1115]
+    conditions:
+      - field: command
+        regex:
+          - '\bGet-Clipboard\b'
+          - 'Windows\.Forms\.Clipboard\]::(GetText|GetDataObject|GetImage|GetFileDropList)'
+
+  - id: ADAPT-COLL-004
+    name: Password-protected archive created
+    description: >-
+      7-Zip / RAR was used to create an encrypted archive (-p<password>, -hp<password>) - data is
+      often staged this way before exfiltration.
+    severity: 6
+    category: collection
+    mitre: [T1560.001]
+    conditions:
+      - field: command
+        regex:
+          - '\b7z(a|r|g)?(\.exe)?["'']?\s+a\s+(.*\s)?-p\S'
+          - '\b(win)?rar(\.exe)?["'']?\s+a\s+(.*\s)?-h?p\S'
+
+  - id: ADAPT-COLL-005
+    name: Data compressed by script
+    description: Files were compressed with built-in tooling (Compress-Archive, ZipFile.CreateFromDirectory, tar -c) - possible staging of collected data.
+    severity: 3
+    category: collection
+    mitre: [T1560]
+    conditions:
+      - field: command
+        regex:
+          - '\bCompress-Archive\b'
+          - '\bZipFile\]::CreateFromDirectory\b'
+          - '\btar(\.exe)?["'']?\s+(-[a-z]*c[a-z]*f|--create)\b'
+
+  - id: ADAPT-COLL-006
+    name: Cryptocurrency wallet targeting
+    description: >-
+      The sample references two or more cryptocurrency wallet locations (wallet.dat, Electrum, Exodus,
+      Ethereum keystore, Atomic, MetaMask extension ...) or copies wallet files - typical for stealers
+      and clippers.
+    severity: 6
+    category: collection
+    mitre: [T1005, T1552.001]
+    conditions:
+      - field: string
+        min_count: 2
+        regex:
+          - '\bwallet\.dat\b'
+          - '\\Electrum\\wallets'
+          - '\\Exodus\\exodus\.wallet'
+          - '\\Ethereum\\keystore'
+          - '\\atomic\\Local Storage'
+          - '\\Armory\\'
+          - '\\Coinomi\\'
+          - '\\Jaxx\\'
+          - '\\Guarda\\'
+          - '\\Zcash\\'
+          - '\\Bitcoin\\wallets'
+          - 'nkbihfbeogaeaoehlefnkodbefgpgknn'
+          - 'hnfanknocfeofbddgcijnmhnfnkdnaad'
+          - 'bfnaelmomeimhlpmgjnjophhpkkoljpa'
+      - field: command
+        regex: '\b(copy|xcopy|robocopy|copy-item|cp)\b.*(\bwallet\.dat\b|\\Electrum\\wallets|\\Exodus\\exodus\.wallet|\\Ethereum\\keystore)'
+
+  - id: ADAPT-COLL-007
+    name: Messenger / gaming session data targeting
+    description: >-
+      The sample references the session or token stores of two or more messengers / gaming clients
+      (Telegram tdata, Discord leveldb, Signal, Pidgin, Steam ssfn / loginusers.vdf) or embeds the
+      Discord token regular expression - session hijacking by an information stealer.
+    severity: 6
+    category: collection
+    mitre: [T1005, T1528, T1552.001]
+    conditions:
+      - field: string
+        min_count: 2
+        regex:
+          - '\\Telegram Desktop\\tdata'
+          - '\\discord(canary|ptb)?\\Local Storage\\leveldb'
+          - '\\Signal\\(sql|config\.json|databases)'
+          - '\\\.purple\\accounts\.xml'
+          - '\\Steam\\config\\loginusers\.vdf'
+          - '(^|\\)ssfn(\*|\d{5,})'
+          - '\\Element\\Local Storage\\leveldb'
+      - field: string
+        contains:
+          - '[\w-]{24}\.[\w-]{6}\.[\w-]{27}'
+          - '[\w-]{24}\.[\w-]{6}\.[\w-]{38}'
+          - 'mfa\.[\w-]{84}'
