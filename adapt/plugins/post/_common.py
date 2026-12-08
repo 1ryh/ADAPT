@@ -134,7 +134,8 @@ def staging_dirs(ctx) -> tuple[str, str]:
             root = ""
     except Exception:
         root = ""
-    if not root and run_dir:
+    if run_dir and (not root or not under(run_dir, root)):
+        # unknown root, or the sample ran elsewhere (e.g. inside a disposable VM): its staging root
         root = str(Path(run_dir).parent)
     return run_dir, root
 

@@ -143,6 +143,13 @@ def _detect_tools(config) -> ToolResults:
     return detect_tools(config)
 
 
+def _detect_vm(config) -> dict:
+    """Availability of the disposable VM provider (Windows Sandbox) - may take a few seconds."""
+    from adapt.core import vm
+
+    return vm.availability_summary(config)
+
+
 def _discover_plugins(config):
     from adapt.core.registry import PluginManager
 
@@ -310,24 +317,52 @@ class QueueWidget(QTreeWidget):
 class OptionsPanel(QWidget):
     """Per-run analysis options (initialised from the configuration, never saved by themselves)."""
 
+    #: where the sample is executed: (title, vm.mode, tooltip)
+    VM_CHOICES = (
+        ("Disposable VM when available", "auto",
+         "On a physical computer every sample runs in a fresh Windows Sandbox that is discarded afterwards. "
+         "When Windows Sandbox cannot be used you are asked before anything runs on this computer. "
+         "Inside a virtual machine samples run directly. [vm.mode: auto]"),
+        ("Disposable VM only (Windows Sandbox)", "always",
+         "Always use a fresh Windows Sandbox. When it cannot be used, dynamic analysis is skipped - the sample "
+         "is never executed on this computer. [vm.mode: always]"),
+        ("This machine", "never",
+         "Execute the sample directly on this computer - only on an analysis VM you can reset. "
+         "[vm.mode: never]"),
+    )
+
     def __init__(self, config, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.config = config
         self.environment: Any = None
+        self.vm_status: Optional[dict] = None
 
         # ---------------- analysis
         self.static_check = QCheckBox("Static analysis")
         self.static_check.setToolTip("Hashes, file format, PE structure, strings... - the sample is not executed")
         self.dynamic_check = QCheckBox("Dynamic analysis (executes the sample)")
         self.dynamic_check.setToolTip("Runs the sample and records processes, files, registry and network "
-                                      "activity. Only use inside an isolated, disposable virtual machine!")
+                                      "activity - in a disposable Windows Sandbox or an isolated virtual machine.")
+        self.vm_combo = QComboBox()
+        for title, mode, tip in self.VM_CHOICES:
+            self.vm_combo.addItem(title, mode)
+            self.vm_combo.setItemData(self.vm_combo.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
+        self.vm_combo.setToolTip("Where the sample is executed [vm.mode]. Network access of the disposable VM: "
+                                 "Settings > Virtual machine.")
+        _guard_wheel(self.vm_combo)
+        run_row = QHBoxLayout()
+        run_row.setContentsMargins(0, 0, 0, 0)
+        run_row.addWidget(QLabel("Run samples in:"))
+        run_row.addWidget(self.vm_combo, 1)
         self.host_label = QLabel()
         self.host_label.setWordWrap(True)
         self.host_label.setObjectName("mutedLabel")
+        self.host_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         analysis_box = QGroupBox("Analysis")
         al = QVBoxLayout(analysis_box)
         al.addWidget(self.static_check)
         al.addWidget(self.dynamic_check)
+        al.addLayout(run_row)
         al.addWidget(self.host_label)
 
         # ---------------- dynamic
@@ -392,6 +427,7 @@ class OptionsPanel(QWidget):
         layout.addStretch(1)
 
         self.dynamic_check.toggled.connect(self._update_state)
+        self.vm_combo.currentIndexChanged.connect(self._update_state)
         self.load_config()
 
     # ------------------------------------------------------------ config
@@ -400,6 +436,12 @@ class OptionsPanel(QWidget):
 
     def _load_dynamic(self) -> None:
         self.dynamic_check.setChecked(bool(self.config.get("analysis.dynamic", True)))
+
+    def _load_vm_mode(self) -> None:
+        from adapt.core.vm import normalise_mode
+
+        index = self.vm_combo.findData(normalise_mode(self.config.get("vm.mode", "auto")))
+        self.vm_combo.setCurrentIndex(max(0, index))
 
     def _load_timeout(self) -> None:
         self.timeout_spin.setValue(_int(self.config.get("dynamic.timeout", 60), 60))
@@ -418,14 +460,15 @@ class OptionsPanel(QWidget):
         self.output_edit.setPlaceholderText(f"default: {default}")
 
     def load_config(self) -> None:
-        for loader in (self._load_static, self._load_dynamic, self._load_timeout, self._load_baseline,
-                       self._load_rules, self._load_output_placeholder):
+        for loader in (self._load_static, self._load_dynamic, self._load_vm_mode, self._load_timeout,
+                       self._load_baseline, self._load_rules, self._load_output_placeholder):
             loader()
         self._update_state()
 
     def apply_config_changes(self, keys: list[str]) -> None:
         """Refresh only the options whose configuration keys changed (keeps other per-run edits)."""
         loaders = {"analysis.static": self._load_static, "analysis.dynamic": self._load_dynamic,
+                   "vm.mode": self._load_vm_mode,
                    "dynamic.timeout": self._load_timeout, "dynamic.baseline_seconds": self._load_baseline,
                    "analysis.rule_types": self._load_rules, "general.output_dir": self._load_output_placeholder}
         for key in keys or []:
@@ -438,24 +481,62 @@ class OptionsPanel(QWidget):
         self.environment = environment
         self._update_state()
 
+    def set_vm_status(self, status: Optional[dict]) -> None:
+        """Availability of the disposable VM (:func:`adapt.core.vm.availability_summary`)."""
+        self.vm_status = dict(status) if isinstance(status, dict) else None
+        self._update_state()
+
+    def vm_mode(self) -> str:
+        return str(self.vm_combo.currentData() or "auto")
+
+    def uses_vm(self) -> bool:
+        """True when the next run will execute samples in the disposable VM (as far as is known now)."""
+        mode = self.vm_mode()
+        if mode == "never" or (mode == "auto" and getattr(self.environment, "is_vm", False)):
+            return False
+        return bool((self.vm_status or {}).get("available"))
+
     def _update_state(self, *_args) -> None:
-        self.dynamic_box.setEnabled(self.dynamic_check.isChecked())
-        env = self.environment
-        if env is None:
-            text, role = "Detecting the analysis environment\u2026", "mutedLabel"
-        elif getattr(env, "is_vm", False):
-            text = f"Virtual machine detected ({getattr(env, 'vm_type', '') or 'unknown'})."
-            role = "mutedLabel"
-        elif self.config.get("dynamic.allow_physical_host", False):
-            text = ("PHYSICAL HOST and dynamic.allow_physical_host is enabled: samples WILL be executed on this "
-                    "computer without asking.")
-            role = "errorLabel"
-        else:
-            text = ("Physical host (no VM detected): you will be asked to confirm before any sample is "
-                    "executed. Static analysis is always safe.")
-            role = "warningLabel" if self.dynamic_check.isChecked() else "mutedLabel"
+        dynamic = self.dynamic_check.isChecked()
+        self.dynamic_box.setEnabled(dynamic)
+        self.vm_combo.setEnabled(dynamic)
+        text, role = self._host_text(dynamic)
         self.host_label.setText(text)
         _set_label_role(self.host_label, role)
+
+    def _host_text(self, dynamic: bool) -> tuple[str, str]:
+        env = self.environment
+        if env is None:
+            return "Detecting the analysis environment\u2026", "mutedLabel"
+        mode = self.vm_mode()
+        is_vm = bool(getattr(env, "is_vm", False))
+        vm_note = ""
+        if mode == "always" or (mode == "auto" and not is_vm):
+            status = self.vm_status
+            title = str((status or {}).get("title") or "Windows Sandbox")
+            if status is None:
+                return f"Checking whether {title} is available\u2026", "mutedLabel"
+            if status.get("available"):
+                if status.get("networking"):
+                    return (f"Samples run in a disposable {title} that is discarded afterwards. Networking is ON: "
+                            "samples can reach the internet and your network.",
+                            "warningLabel" if dynamic else "mutedLabel")
+                return (f"Samples run in a disposable {title} (no network access) that is discarded afterwards - "
+                        "nothing is executed on this computer.", "mutedLabel")
+            reason = str(status.get("reason") or "not available").rstrip(".")
+            hint = str(status.get("hint") or "").strip()
+            if mode == "always":
+                return (f"{title} cannot be used: {reason}. Dynamic analysis will be skipped."
+                        + (f"\n{hint}" if hint else ""), "warningLabel" if dynamic else "mutedLabel")
+            vm_note = f"{title} is not available: {reason}." + (f"\n{hint}" if hint else "") + "\n"
+        if is_vm:
+            return f"Virtual machine detected ({getattr(env, 'vm_type', '') or 'unknown'}).", "mutedLabel"
+        if self.config.get("dynamic.allow_physical_host", False):
+            return (vm_note + "PHYSICAL HOST and dynamic.allow_physical_host is enabled: samples WILL be executed "
+                    "on this computer without asking.", "errorLabel")
+        return (vm_note + "Physical host (no VM detected): you will be asked to confirm before any sample is "
+                "executed on this computer. Static analysis is always safe.",
+                "warningLabel" if dynamic else "mutedLabel")
 
     # ------------------------------------------------------------ values
     def rule_types(self) -> list[str]:
@@ -482,6 +563,7 @@ class OptionsPanel(QWidget):
             execution_method=str(self.method_combo.currentData() or "auto"),
             dll_export=self.dll_export_edit.text().strip() if dynamic else "",
             allow_physical_host=False,  # never pre-approved: asked per run (see PipelineThread)
+            vm_mode=self.vm_mode() if dynamic else "",
             rule_types=self.rule_types(),
             output_dir=self.output_dir(),
         )
@@ -529,6 +611,7 @@ class MainWindow(QMainWindow):
         self.last_worker: Optional[PipelineThread] = None
         self.last_summary: dict = {}
         self.environment: Any = None
+        self.vm_status: Optional[dict] = None
         self.tool_results: Optional[ToolResults] = None
         self.plugin_manager: Any = None
         self.plugin_load_errors: list = []
@@ -542,6 +625,8 @@ class MainWindow(QMainWindow):
         self._run_failed = ""
         self._tools_busy = False
         self._plugins_busy = False
+        self._vm_busy = False
+        self._vm_recheck = False
         self._logged_invalid: set[str] = set()
         self.last_batch_dir = ""
         self._last_browse_dir = ""
@@ -818,6 +903,47 @@ class MainWindow(QMainWindow):
                           on_error=self._on_environment_error, owner=self, name="detect-environment")
         self.refresh_tools()
         self.refresh_plugins()
+        self.refresh_vm_status()
+
+    def refresh_vm_status(self) -> None:
+        """Check (in the background) whether the disposable VM can be used."""
+        if self._vm_busy:
+            self._vm_recheck = True   # e.g. settings saved during the check: check again with the new ones
+            return
+        self._vm_busy = True
+        self._vm_recheck = False
+        run_in_background(_detect_vm, self.config.copy(), on_result=self._on_vm_status,
+                          on_error=self._on_vm_status_error, owner=self, name="detect-vm")
+
+    def _on_vm_status(self, status: Any) -> None:
+        self._vm_busy = False
+        if self._vm_recheck:
+            self.refresh_vm_status()  # this answer was computed from settings that have changed since
+            return
+        status = dict(status) if isinstance(status, dict) else {}
+        changed = status != (self.vm_status or {})
+        self.vm_status = status
+        self.options.set_vm_status(status)
+        if changed:
+            title = status.get("title") or "disposable VM"
+            if status.get("available"):
+                self.log_view.append_message(
+                    f"{title} is available: on a physical host samples run in a disposable VM "
+                    f"(networking {'ON' if status.get('networking') else 'off'})", "INFO")
+            else:
+                hint = f" - {status['hint']}" if status.get("hint") else ""
+                self.log_view.append_message(f"{title} is not available: {status.get('reason') or 'unknown'}{hint}",
+                                             "INFO")
+        if self._splitter_fitted:
+            QTimer.singleShot(0, self._fit_left_splitter)
+
+    def _on_vm_status_error(self, error: str) -> None:
+        self._vm_busy = False
+        if self._vm_recheck:
+            self.refresh_vm_status()
+            return
+        self.options.set_vm_status({"available": False, "reason": f"check failed: {error}"})
+        self.log_view.append_message(f"Disposable VM check failed: {error}", "WARNING")
 
     def refresh_tools(self) -> None:
         if self._tools_busy:
@@ -1379,7 +1505,8 @@ class MainWindow(QMainWindow):
         """Physical-host question from the worker: modal, default 'skip', this run only, never saved."""
         self.event_counts["confirm"] += 1
         env = getattr(request, "environment", None) or self.environment
-        answer = ask_physical_host(self, getattr(request, "sample_name", ""), env)
+        answer = ask_physical_host(self, getattr(request, "sample_name", ""), env,
+                                   vm_note=str(getattr(request, "vm_note", "") or ""))
         request.set_answer(answer)
         if answer == ANSWER_CANCEL:
             self.stage_label.setText("Cancelled at the physical-host warning")
@@ -1599,6 +1726,8 @@ class MainWindow(QMainWindow):
         if "general.theme" in keys:
             self.set_theme(str(self.config.get("general.theme", "dark")))
         self.options.apply_config_changes(keys)
+        if any(k.startswith("vm.") for k in keys):
+            self.refresh_vm_status()
         if any(k.startswith("tools.") for k in keys):
             self.refresh_tools()
         if any(k.startswith("plugins") or k == "general.extra_plugin_dirs" for k in keys):

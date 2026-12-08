@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QSizePolicy,
                                QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+from adapt.core.vm.display import analysis_host_text, vm_rows
+from adapt.core.vm.display import needs_attention as vm_needs_attention
 from adapt.gui import theme
 from adapt.gui.widgets import (RECORD_ROLE, Column, DataTable, JsonTreeView, KeyValueView, VerdictBadge,
                                copy_to_clipboard, human_size, make_tool_button, muted_label, open_artifact,
@@ -989,16 +991,28 @@ class ReportView(QWidget):
         sections.append(("Analysis", [(k, to_text(v)) for k, v in analysis]))
         host = _as_dict(meta.get("host"))
         if host:
-            vm = "virtual machine" + (f" ({host.get('vm_type')})" if host.get("vm_type") else "") \
-                if host.get("is_vm") else "PHYSICAL HOST"
-            sections.append(("Host", [
+            if host.get("is_windows_sandbox"):
+                vm = "Windows Sandbox (disposable VM)"
+            elif host.get("is_vm"):
+                vm = "virtual machine" + (f" ({host.get('vm_type')})" if host.get("vm_type") else "")
+            else:
+                vm = "PHYSICAL HOST"
+            host_rows = [
                 ("Host name", to_text(host.get("hostname"))),
                 ("OS", f"{host.get('os_name') or ''} {host.get('os_version') or ''}".strip()),
                 ("Isolation", vm, None if host.get("is_vm") else "warning"),
                 ("Administrator", to_text(host.get("is_admin"))),
                 ("Sysmon", "running" if host.get("sysmon_running") else
                  ("installed" if host.get("sysmon_installed") else "not installed")),
-            ]))
+            ]
+            started_from = analysis_host_text(meta)
+            if started_from:
+                host_rows.append(("Analysis computer", f"{started_from} - static analysis, rules and reports"))
+            sections.append(("Host", host_rows))
+        vm_info = vm_rows(dynamic.get("vm"))
+        if vm_info:
+            sections.append(("Disposable VM", [(k, v, "warning" if vm_needs_attention(k, v) else None)
+                                               for k, v in vm_info]))
         execution = _as_dict(dynamic.get("execution"))
         if execution:
             ex_rows = [(k.replace("_", " ").capitalize(), to_text(v)) for k, v in execution.items()

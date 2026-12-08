@@ -49,11 +49,11 @@ from PySide6.QtWidgets import (
 )
 
 from adapt.core import paths
-from adapt.core.config import Config
+from adapt.core.config import Config, as_bool
 from adapt.gui import theme
 from adapt.gui.tasks import run_in_background
 from adapt.gui.toolscan import ToolResults, detect_tools
-from adapt.gui.widgets import PathEdit, ask_yes_no, muted_label, open_local_path, show_message
+from adapt.gui.widgets import PathEdit, ask_yes_no, copy_to_clipboard, muted_label, open_local_path, show_message
 
 log = logging.getLogger("adapt.gui.settings")
 
@@ -70,6 +70,9 @@ SIGMA_STATUS = ("experimental", "test", "stable", "unsupported", "deprecated")
 SIGMA_LEVELS = ("informational", "low", "medium", "high", "critical")
 SNORT_VERSIONS = (2, 3, "both")
 EXE_FILTER = "Programs (*.exe *.bat *.cmd);;All files (*)"
+#: friendly titles of the vm.mode values (same wording as the main window's "Run samples in" box)
+VM_MODE_TITLES = {"auto": "Disposable VM when available", "always": "Disposable VM only",
+                  "never": "This machine (no disposable VM)"}
 
 PLUGIN_ROLE = Qt.ItemDataRole.UserRole
 
@@ -151,6 +154,43 @@ def _guard_wheel(widget: QWidget) -> None:
         _WHEEL_GUARD = _WheelGuard()
     widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     widget.installEventFilter(_WHEEL_GUARD)
+
+
+def _set_label_role(label: QLabel, role: str) -> None:
+    """Switch a label between mutedLabel / warningLabel / errorLabel styling."""
+    if label.objectName() == role:
+        return
+    label.setObjectName(role)
+    style = label.style()
+    style.unpolish(label)
+    style.polish(label)
+    label.update()
+
+
+def _vm_status(config: Config, refresh: bool = False) -> dict:
+    """Worker thread: availability of the disposable VM (:func:`adapt.core.vm.availability_summary`)."""
+    from adapt.core import vm
+
+    return vm.availability_summary(config, refresh=refresh)
+
+
+def vm_status_text(status: Optional[dict]) -> tuple[str, str, str]:
+    """(text, label role, enable command or '') describing :func:`adapt.core.vm.availability_summary`."""
+    status = status if isinstance(status, dict) else {}
+    title = str(status.get("title") or "Windows Sandbox")
+    if status.get("available"):
+        net = ("Networking is ON - samples can reach the internet and your network." if status.get("networking")
+               else "Networking is off.")
+        return (f"{title} is available: samples can run in a disposable VM that is discarded after each run. {net}",
+                "warningLabel" if status.get("networking") else "mutedLabel", "")
+    reason = str(status.get("reason") or "not available").rstrip(".")
+    hint = str(status.get("hint") or "").strip()
+    details = status.get("details") if isinstance(status.get("details"), dict) else {}
+    command = str(details.get("enable_command") or "")
+    if not command or command not in hint:
+        command = ""  # only offer the command when it is the fix (not e.g. 'restart Windows')
+    text = f"{title} cannot be used: {reason}." + (f"\n{hint}" if hint else "")
+    return text, "warningLabel", command
 
 
 def _form() -> QFormLayout:
@@ -305,7 +345,7 @@ class OptionEditor:
     def set_value(self, value: Any) -> None:
         kind, w = self.kind, self.widget
         if kind == "bool":
-            w.setChecked(bool(value))
+            w.setChecked(as_bool(value, False))
         elif kind == "int":
             try:
                 number = int(value) if value not in (None, "") else 0
@@ -621,13 +661,13 @@ class PluginPage(QWidget):
 
 
 class SettingsDialog(QDialog):
-    """Tabs: General, Dynamic, Tools, Rules, Whitelist, Plugins."""
+    """Tabs: General, Dynamic, Virtual machine, Tools, Rules, Whitelist, Plugins."""
 
     saved = Signal(list)          # changed dotted keys, e.g. ["dynamic.timeout", "plugins.capa"]
     plugins_loaded = Signal()
     tools_detected = Signal(object)  # adapt.gui.toolscan.ToolResults
 
-    TAB_NAMES = ("General", "Dynamic", "Tools", "Rules", "Whitelist", "Plugins")
+    TAB_NAMES = ("General", "Dynamic", "Virtual machine", "Tools", "Rules", "Whitelist", "Plugins")
 
     def __init__(self, config: Config, plugin_manager: Any = None, tool_results: Optional[dict] = None,
                  parent: Optional[QWidget] = None, initial_tab: Optional[str] = None, environment: Any = None):
@@ -647,10 +687,13 @@ class SettingsDialog(QDialog):
         self._plugin_items: dict[str, QTreeWidgetItem] = {}
         self._detecting = False
         self._current_tab_name = "General"
+        self.vm_status: Optional[dict] = None
+        self._vm_checking = False
 
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
         for name, builder in (("General", self._build_general), ("Dynamic", self._build_dynamic),
+                              ("Virtual machine", self._build_vm),
                               ("Tools", self._build_tools), ("Rules", self._build_rules),
                               ("Whitelist", self._build_whitelist), ("Plugins", self._build_plugins)):
             self._current_tab_name = name
@@ -917,6 +960,193 @@ class SettingsDialog(QDialog):
             "that you can wipe. Enable anyway?", default=False)
         if not ok:
             self.editors["dynamic.allow_physical_host"].widget.setChecked(False)
+
+    # ----------------------------------------------------- virtual machine
+    def _build_vm(self) -> QWidget:
+        from adapt.core import vm
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        intro = QLabel(
+            "On a physical computer ADAPT can run the dynamic phase of every sample in Windows Sandbox: a fresh, "
+            "disposable virtual machine that is created for the sample and thrown away afterwards, together with "
+            "everything the sample changed. Static analysis, rule generation and the reports stay on this computer.")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        status_box = QGroupBox("Status")
+        status_layout = QVBoxLayout(status_box)
+        self.vm_status_label = QLabel("Checking whether Windows Sandbox is available\u2026")
+        self.vm_status_label.setObjectName("mutedLabel")
+        self.vm_status_label.setWordWrap(True)
+        self.vm_status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        status_layout.addWidget(self.vm_status_label)
+        self.vm_check_button = QPushButton("Check again")
+        self.vm_check_button.setAutoDefault(False)
+        self.vm_check_button.setToolTip("Check again whether the disposable VM can be used (with the values entered "
+                                        "on this page)")
+        self.vm_check_button.clicked.connect(lambda: self.check_vm(refresh=True))
+        self.vm_copy_button = QPushButton("Copy enable command")
+        self.vm_copy_button.setAutoDefault(False)
+        self.vm_copy_button.setToolTip("Copy the PowerShell command that enables Windows Sandbox. Run it once in an "
+                                       "elevated PowerShell (Run as administrator) and restart Windows.")
+        self.vm_copy_button.clicked.connect(self._copy_vm_enable_command)
+        self.vm_copy_button.setVisible(False)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.vm_check_button)
+        buttons.addWidget(self.vm_copy_button)
+        buttons.addStretch(1)
+        status_layout.addLayout(buttons)
+        layout.addWidget(status_box)
+
+        general = QGroupBox("Disposable VM")
+        form = _form()
+        general.setLayout(form)
+        editor = self._add(form, "vm.mode", "choice", label="Run samples in", choices=vm.VM_MODES,
+                           description="Disposable VM when available (auto): on a physical computer every sample "
+                                       "runs in a fresh disposable VM; when it cannot be used ADAPT asks before "
+                                       "executing anything on this computer. Disposable VM only (always): when the VM "
+                                       "cannot be used, dynamic analysis is skipped. This machine (never): execute "
+                                       "samples directly - only inside your own analysis VM.")
+        for i in range(editor.widget.count()):
+            title = VM_MODE_TITLES.get(str(editor.widget.itemData(i)))
+            if title:
+                editor.widget.setItemText(i, title)
+        # aliases (off, yes, unquoted YAML booleans ...) are shown as the mode they mean, not as a "custom" entry
+        for i in reversed(range(editor.widget.count())):
+            if editor.widget.itemData(i) not in vm.VM_MODES:
+                editor.widget.removeItem(i)
+        editor.set_value(vm.normalise_mode(self.config.get("vm.mode", "auto")))
+        titles = vm.provider_titles()
+        editor = self._add(form, "vm.provider", "choice", label="Provider",
+                           choices=list(titles) or [vm.DEFAULT_PROVIDER],
+                           description="Technology that provides the disposable VM. Plugins can add providers "
+                                       "(adapt.core.vm.register_provider).")
+        for i in range(editor.widget.count()):
+            title = titles.get(str(editor.widget.itemData(i)))
+            if title:
+                editor.widget.setItemText(i, title)
+        layout.addWidget(general)
+
+        network = QGroupBox("Network")
+        form = _form()
+        network.setLayout(form)
+        editor = self._add(form, "vm.networking", "bool", label="Internet access in the VM",
+                           description="Give the disposable VM network access. Off (default): the VM has no network "
+                                       "adapter, so the sample's connection attempts fail and only the attempts "
+                                       "(DNS names, addresses, URLs in commands and memory) are recorded.")
+        editor.widget.clicked.connect(self._vm_networking_clicked)
+        warning = QLabel("With internet access the sample can download more malware, talk to its command-and-control "
+                         "servers and reach other computers on your network. Only turn it on when you need live "
+                         "network behaviour and are allowed to let the sample out.")
+        warning.setObjectName("warningLabel")
+        warning.setWordWrap(True)
+        form.addRow("", warning)
+        layout.addWidget(network)
+
+        timing = QGroupBox("Resources and timing")
+        form = _form()
+        timing.setLayout(form)
+        self._add(form, "vm.memory_mb", "int", label="Memory (MB)", minimum=1024, maximum=262144,
+                  description="RAM of the disposable VM. Windows raises values that are too small to its minimum.")
+        self._add(form, "vm.boot_timeout", "int", label="Start timeout (s)", minimum=30, maximum=3600,
+                  description="How long to wait for the VM to start and for the ADAPT agent inside it to report.")
+        self._add(form, "vm.extra_seconds", "int", label="Extra time (s)", minimum=0, maximum=86400,
+                  description="Time allowed on top of timeout + baseline + settle time before the run in the VM "
+                              "is stopped.")
+        layout.addWidget(timing)
+
+        guest = QGroupBox("Inside the VM")
+        form = _form()
+        guest.setLayout(form)
+        self._add(form, "vm.install_sysmon", "bool", label="Install Sysmon in the VM",
+                  description="Copy this computer's Sysmon (Settings > Tools) into the VM and install it there for "
+                              "process, registry, file and network events.")
+        self._add(form, "vm.disable_guest_defender", "bool", label="Turn off Defender in the VM",
+                  description="Turn off Microsoft Defender real-time protection INSIDE the disposable VM, so known "
+                              "malware is not quarantined before it runs. Defender on this computer is never "
+                              "changed.")
+        self._add(form, "vm.protected_client", "bool", label="Protected client",
+                  description="Run the Windows Sandbox window in an AppContainer for extra isolation.")
+        layout.addWidget(guest)
+
+        advanced = QGroupBox("Advanced")
+        form = _form()
+        advanced.setLayout(form)
+        self._add(form, "vm.max_import_mb", "int", label="Max. import size (MB)", minimum=1, maximum=1048576,
+                  description="Upper limit for the files copied back from the VM (dropped files, captures, ...).")
+        self._add(form, "vm.max_output_mb", "int", label="Max. VM output (MB)", minimum=1, maximum=1048576,
+                  description="Stop the run when the VM writes more than this into the exchange folder.")
+        self._add(form, "vm.keep_files", "bool", label="Keep exchange folder",
+                  description="Keep %TEMP%\\ADAPT_VM\\<run id> (job, logs and raw output of the VM) after the run, "
+                              "for troubleshooting.")
+        self._add(form, "vm.adapt_dir", "dir", label="ADAPT build for the VM",
+                  placeholder="this ADAPT installation (default)",
+                  description="Folder with adapt-cli.exe and _internal that runs inside the VM. Leave empty to use "
+                              "this installation.")
+        self._add_extras(form, "vm", set())
+        layout.addWidget(advanced)
+        layout.addStretch(1)
+        self.check_vm()
+        return _scroll(page)
+
+    def _vm_networking_clicked(self, checked: bool) -> None:
+        if not checked:
+            return
+        ok = ask_yes_no(
+            self, "Give the disposable VM internet access?",
+            "With networking on, samples running in the disposable VM can reach the internet and your local "
+            "network: download more malware, contact their operators, or attack other computers.\n\n"
+            "Enable networking for the disposable VM?", default=False)
+        if not ok:
+            self.editors["vm.networking"].widget.setChecked(False)
+
+    def _vm_check_config(self) -> Config:
+        """Copy of the configuration with the (unsaved) values of the Virtual machine page."""
+        cfg = self.config.copy()
+        for key, editor in self.editors.items():
+            if key.startswith("vm."):
+                try:
+                    cfg.set(key, editor.value())
+                except Exception:  # pragma: no cover - defensive
+                    log.debug("cannot apply %s for the VM check", key, exc_info=True)
+        return cfg
+
+    def check_vm(self, refresh: bool = False) -> None:
+        """Find out (in the background) whether the disposable VM can be used."""
+        if self._vm_checking:
+            return
+        self._vm_checking = True
+        self.vm_check_button.setEnabled(False)
+        self.vm_status_label.setText("Checking whether the disposable VM is available\u2026")
+        _set_label_role(self.vm_status_label, "mutedLabel")
+        run_in_background(_vm_status, self._vm_check_config(), refresh, on_result=self._show_vm_status,
+                          on_error=self._vm_status_failed, owner=self, name="settings-vm")
+
+    def _show_vm_status(self, status: Any) -> None:
+        self._vm_checking = False
+        self.vm_check_button.setEnabled(True)
+        self.vm_status = dict(status) if isinstance(status, dict) else {}
+        text, role, command = vm_status_text(self.vm_status)
+        self.vm_status_label.setText(text)
+        _set_label_role(self.vm_status_label, role)
+        self.vm_copy_button.setVisible(bool(command))
+        self.vm_copy_button.setProperty("command", command)
+
+    def _vm_status_failed(self, error: str) -> None:
+        self._vm_checking = False
+        self.vm_check_button.setEnabled(True)
+        self.vm_status = None
+        self.vm_status_label.setText(f"Could not check the disposable VM: {error}")
+        _set_label_role(self.vm_status_label, "warningLabel")
+        self.vm_copy_button.setVisible(False)
+
+    def _copy_vm_enable_command(self) -> None:
+        command = str(self.vm_copy_button.property("command") or "")
+        if command:
+            copy_to_clipboard(command)
+            self.message_label.setText("Command copied - paste it into PowerShell started with 'Run as "
+                                       "administrator', then restart Windows.")
 
     # -------------------------------------------------------------- tools
     def _tool_names(self) -> list[str]:
@@ -1350,10 +1580,14 @@ class SettingsDialog(QDialog):
         if problems:
             tab, message, widget = problems[0]
             raise SettingsError("\n".join(p[1] for p in problems[:8]), tab, widget)
+        from adapt.core import vm
+
         changed: list[str] = []
         for key, editor in self.editors.items():
             new = editor.value()
             old = self.config.get(key, None)
+            if key == "vm.mode" and vm.normalise_mode(old) == new:
+                continue   # an alias in config.yaml (off, false, "disabled" ...) with the same meaning: keep it
             if not _same(new, old):
                 self.config.set(key, new)
                 changed.append(key)
@@ -1402,4 +1636,4 @@ class SettingsDialog(QDialog):
 
 
 __all__ = ["SettingsDialog", "OptionEditor", "PluginPage", "SettingsError", "editor_from_plugin_option",
-           "plugin_infos", "regex_list_validator"]
+           "plugin_infos", "regex_list_validator", "vm_status_text"]

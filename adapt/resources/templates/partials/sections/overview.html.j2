@@ -46,6 +46,11 @@
 <h3>Environment</h3>
 {% set env_rows = v.environment() %}
 {% if env_rows %}{{ m.kv_rows(env_rows) }}{% else %}{{ m.empty("No host information recorded.") }}{% endif %}
+{% set vm_info = v.vm_rows() %}
+{% if vm_info %}
+<h3>Disposable VM</h3>
+{{ m.kv_rows(vm_info) }}
+{% endif %}
 <h3>Execution</h3>
 {% set ex = v.execution() %}
 {% if ex.rows %}{{ m.kv_rows(ex.rows) }}

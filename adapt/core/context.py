@@ -35,6 +35,7 @@ class AnalysisOptions:
     execution_method: str = "auto"       # auto | direct | shell | rundll32 | regsvr32 | powershell | wscript | cscript | mshta | cmd
     dll_export: str = ""                 # export to call for DLLs
     allow_physical_host: bool = False    # permit dynamic analysis outside a VM (dangerous)
+    vm_mode: str = ""                    # disposable VM: "" = setting vm.mode | auto | always | never
     rule_types: list[str] = field(default_factory=lambda: ["yara", "sigma", "snort"])
     output_dir: str = ""
     profile: str = "full"                # quick | standard | full (informational)

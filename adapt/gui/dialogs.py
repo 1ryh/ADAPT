@@ -80,7 +80,8 @@ class PhysicalHostDialog(QDialog):
     run only and is never stored.
     """
 
-    def __init__(self, sample_name: str, environment: Any = None, parent: Optional[QWidget] = None):
+    def __init__(self, sample_name: str, environment: Any = None, parent: Optional[QWidget] = None,
+                 vm_note: str = ""):
         super().__init__(parent)
         self.setWindowTitle("Dynamic analysis on a physical host")
         self.setModal(True)
@@ -101,6 +102,14 @@ class PhysicalHostDialog(QDialog):
         text.setTextFormat(Qt.TextFormat.RichText)
         env = QLabel(f"Host: {environment_summary(environment)}")
         env.setObjectName("warningLabel")
+        self.vm_label: Optional[QLabel] = None
+        if vm_note:
+            # why the disposable VM (Windows Sandbox) was not used + how to enable it
+            self.vm_label = QLabel(str(vm_note))
+            self.vm_label.setObjectName("warningLabel")
+            self.vm_label.setWordWrap(True)
+            self.vm_label.setTextFormat(Qt.TextFormat.PlainText)
+            self.vm_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         note = muted_label("This answer applies to the current run only and is not saved. "
                            "Static analysis runs either way.")
         self.ack_check = QCheckBox("I understand the risk and want to execute the sample(s) on this computer")
@@ -122,6 +131,8 @@ class PhysicalHostDialog(QDialog):
         body.addWidget(title)
         body.addWidget(text)
         body.addWidget(env)
+        if self.vm_label is not None:
+            body.addWidget(self.vm_label)
         body.addSpacing(6)
         body.addWidget(self.ack_check)
         body.addWidget(note)
@@ -137,7 +148,7 @@ class PhysicalHostDialog(QDialog):
         layout.addLayout(top)
         layout.addLayout(buttons)
         self.skip_button.setFocus()
-        self.resize(560, 300)
+        self.resize(560, 360 if self.vm_label is not None else 300)
 
     def _execute(self) -> None:
         if not self.ack_check.isChecked():  # defensive: button is disabled anyway
@@ -159,12 +170,13 @@ class PhysicalHostDialog(QDialog):
         super().reject()
 
 
-def ask_physical_host(parent: Optional[QWidget], sample_name: str, environment: Any = None) -> str:
+def ask_physical_host(parent: Optional[QWidget], sample_name: str, environment: Any = None,
+                      vm_note: str = "") -> str:
     """Show :class:`PhysicalHostDialog`; offscreen (tests) never shows it and answers 'skip'."""
     if is_offscreen():
         log.warning("Physical-host confirmation requested in offscreen mode - dynamic analysis skipped")
         return ANSWER_SKIP
-    dialog = PhysicalHostDialog(sample_name, environment, parent)
+    dialog = PhysicalHostDialog(sample_name, environment, parent, vm_note=vm_note)
     dialog.exec()
     answer = dialog.answer
     dialog.deleteLater()

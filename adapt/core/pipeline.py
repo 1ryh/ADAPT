@@ -288,24 +288,39 @@ class AnalysisPipeline:
             self._finish(ctx, plugin)
 
     # ============================================================== dynamic
-    def _dynamic_blocked_reason(self, ctx: AnalysisContext) -> str:
+    def _dynamic_unsupported_reason(self, ctx: AnalysisContext) -> str:
+        """Why the sample cannot be executed at all (platform / file type), empty when it can."""
         if sys.platform != "win32":
             return "dynamic analysis is only supported on Windows"
         category = ctx.sample.category
         if ctx.options.execution_method == "auto" and category not in EXECUTABLE_CATEGORIES:
             return f"sample category '{category}' is not executable (choose an execution method to force)"
-        if not self.environment.is_vm and not (ctx.options.allow_physical_host or
-                                               ctx.config.get("dynamic.allow_physical_host", False)):
-            if self.confirm_physical_host is not None:
-                try:
-                    if self.confirm_physical_host(ctx):
-                        ctx.options.allow_physical_host = True
-                        return ""
-                except Exception:
-                    pass
-            return ("ADAPT is running on a physical host. Dynamic analysis executes the sample and could infect "
-                    "this machine. Run ADAPT inside an isolated VM, or explicitly allow physical-host execution.")
         return ""
+
+    def _physical_host_reason(self, ctx: AnalysisContext) -> str:
+        """Why the sample may not be executed on *this* machine (physical host, not confirmed), empty when allowed."""
+        if self.environment.is_vm or ctx.options.allow_physical_host or \
+                ctx.config.get("dynamic.allow_physical_host", False):
+            return ""
+        if self.confirm_physical_host is not None:
+            try:
+                if self.confirm_physical_host(ctx):
+                    ctx.options.allow_physical_host = True
+                    return ""
+            except Exception:
+                pass
+        return ("ADAPT is running on a physical host. Dynamic analysis executes the sample and could infect "
+                "this machine. Run ADAPT inside an isolated VM, or explicitly allow physical-host execution.")
+
+    def _dynamic_blocked_reason(self, ctx: AnalysisContext) -> str:
+        """Why the sample may not be executed locally (kept for plugins / tests that call it)."""
+        return self._dynamic_unsupported_reason(ctx) or self._physical_host_reason(ctx)
+
+    @staticmethod
+    def _skip_dynamic(ctx: AnalysisContext, reason: str) -> None:
+        log.warning("Dynamic analysis skipped: %s", reason)
+        ctx.report.add_warning(f"Dynamic analysis skipped: {reason}")
+        ctx.report.dynamic["execution"] = {"skipped": True, "reason": reason}
 
     def _stage_sample(self, ctx: AnalysisContext) -> str:
         staging_root = Path(os.path.expandvars(ctx.config.get("dynamic.staging_dir") or "%TEMP%\\ADAPT_Staging"))
@@ -319,13 +334,103 @@ class AnalysisPipeline:
         return str(staged)
 
     def _run_dynamic(self, ctx: AnalysisContext) -> None:
-        opts = ctx.options
-        reason = self._dynamic_blocked_reason(ctx)
+        """Dynamic phase: in a disposable VM when configured/available, otherwise on this machine (VM or
+        confirmed physical host). A failed VM run never falls back to executing the sample on the host."""
+        reason = self._dynamic_unsupported_reason(ctx)
         if reason:
-            log.warning("Dynamic analysis skipped: %s", reason)
-            ctx.report.add_warning(f"Dynamic analysis skipped: {reason}")
-            ctx.report.dynamic["execution"] = {"skipped": True, "reason": reason}
+            self._skip_dynamic(ctx, reason)
             return
+        from adapt.core import vm
+
+        decision = vm.decide(ctx.config, ctx.options, self.environment)
+        ctx.shared["vm_decision"] = decision
+        if decision.use:
+            self._run_dynamic_vm(ctx, decision)
+            return
+        if decision.mode == "always":
+            what = f"{decision.title} cannot be used" if decision.provider is not None else "none can be used"
+            message = (f"a disposable VM is required (VM mode 'always' / --vm) but {what}: "
+                       f"{decision.reason}" + (f". {decision.hint}" if decision.hint else ""))
+            ctx.report.add_error("vm", message)
+            ctx.report.dynamic["vm"] = {"provider": decision.provider.name if decision.provider else "",
+                                        "title": decision.title, "mode": decision.mode, "state": "unavailable",
+                                        "ok": False, "message": decision.reason, "hint": decision.hint,
+                                        "imported": None}
+            self._skip_dynamic(ctx, message)
+            return
+        reason = self._physical_host_reason(ctx)
+        if reason:
+            if decision.provider is not None and decision.reason:
+                reason += f" A disposable {decision.title} could not be used: {decision.reason}."
+                if decision.hint:
+                    reason += f" {decision.hint}"
+            self._skip_dynamic(ctx, reason)
+            return
+        self._run_dynamic_local(ctx)
+
+    def run_dynamic_phase(self, ctx: AnalysisContext) -> None:
+        """Only the dynamic phase, on this machine (used by the guest agent inside a disposable VM)."""
+        try:
+            reason = self._dynamic_unsupported_reason(ctx) or self._physical_host_reason(ctx)
+            if reason:
+                self._skip_dynamic(ctx, reason)
+                return
+            self._run_dynamic_local(ctx)
+        finally:
+            self._release_tracker(ctx)
+
+    def _run_dynamic_vm(self, ctx: AnalysisContext, decision) -> None:
+        """Run the dynamic monitors inside a fresh disposable VM and import what they recorded."""
+        from adapt.core.vm import VMError
+        from adapt.core.vm.runner import VMRunner
+
+        title = decision.title
+        dyn_plugins = {p.name: p for p in self.plugins.instances(CATEGORY_DYNAMIC, ctx.config)}
+
+        def plugin_status(name: str, status: str, message: str) -> None:
+            plugin = dyn_plugins.get(name)
+            if plugin is not None:
+                self._set_status(ctx, plugin, status, message)
+
+        for plugin in dyn_plugins.values():
+            self._set_status(ctx, plugin, "pending", f"runs in {title}")
+        runner = VMRunner(ctx, decision.provider, mode=decision.mode, plugin_status=plugin_status,
+                          known_dynamic=set(dyn_plugins))
+        info = None
+        failure = "no result"
+        try:
+            info = runner.run()
+        except VMError as exc:
+            log.error("%s: %s", title, exc)
+            ctx.report.add_error("vm", str(exc))
+            failure = str(exc)
+        except Exception as exc:
+            log.exception("The disposable VM run failed")
+            ctx.report.add_error("vm", f"{title} failed: {exc}", traceback.format_exc())
+            failure = f"{type(exc).__name__}: {exc}"
+        if info is None:
+            info = runner.base_info()
+            info.update({"state": "failed", "ok": False, "message": failure, "imported": None})
+        ctx.report.dynamic["vm"] = info
+        if info.get("imported") is None:
+            reason = f"the dynamic phase in {title} produced no results ({info.get('state')}: {info.get('message')})"
+            log.warning("Dynamic analysis skipped: %s", reason)
+            ctx.report.add_warning(f"Dynamic analysis failed: {reason}. The sample was NOT executed on this computer.")
+            ctx.report.dynamic.setdefault("execution", {"skipped": True, "reason": reason})
+        elif not info.get("ok"):
+            ctx.report.add_warning(f"{title}: the run ended early ({info.get('state')}: {info.get('message')}) - "
+                                   "results may be incomplete")
+        for name, plugin in dyn_plugins.items():
+            st = ctx.report.plugin_status.get(name)
+            if st is None or st.status in ("pending", "running"):
+                if self.cancel.cancelled:
+                    self._set_status(ctx, plugin, "cancelled", "analysis cancelled")
+                else:
+                    self._set_status(ctx, plugin, "skipped", f"did not run in {title}")
+
+    def _run_dynamic_local(self, ctx: AnalysisContext) -> None:
+        """Execute the sample on this machine under all dynamic monitors."""
+        opts = ctx.options
         if not ctx.environment.is_vm:
             ctx.report.add_warning("Dynamic analysis was performed on a PHYSICAL host (user override).")
         ctx.progress(31, "dynamic", "Preparing dynamic analysis")
@@ -557,7 +662,7 @@ class AnalysisPipeline:
                 header = _rule_header(c, g)
                 for suffix, subset in g.output_files(rules).items():
                     target = c.rules_dir / f"{base}{suffix}"
-                    target.write_text(g.render_file(subset, header), encoding="utf-8")
+                    target.write_text(g.render_file(subset, header), encoding="utf-8", errors="replace")
                     c.add_artifact("rules", target, f"{g.title or g.name} ({len(subset)} rule(s))")
 
             self._invoke(ctx, gen, _generate, ctx, stage="generate")
@@ -625,7 +730,7 @@ class AnalysisPipeline:
                 header = f"Combined {gen.title or gen.name} for {len(results)} samples - generated by {APP_NAME} {__version__}"
                 for suffix, subset in gen.output_files(_dedupe_rules(combined)).items():
                     (batch_dir / f"combined{suffix}").write_text(gen.render_file(subset, _comment(gen, header)),
-                                                                 encoding="utf-8")
+                                                                 encoding="utf-8", errors="replace")
             except Exception as exc:
                 log.error("Failed to write combined %s rules: %s", gen.name, exc)
         for rep in self.plugins.instances(CATEGORY_REPORT, cfg):

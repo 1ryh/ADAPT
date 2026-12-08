@@ -33,6 +33,24 @@ dynamic:
   cleanup_staging: true
   allow_physical_host: false     # refuse dynamic analysis outside a VM unless confirmed
 
+vm:                              # disposable VM for the dynamic phase (a fresh one per sample)
+  mode: auto                     # auto   = use the VM on a physical computer when it is available
+                                 # always = only ever run samples in the VM (skip the dynamic phase otherwise)
+                                 # never  = run samples on this computer (inside your own analysis VM)
+  provider: windows_sandbox      # windows_sandbox (needs Windows 10/11 Pro, Enterprise or Education)
+  networking: false              # give the VM internet access (the sample can reach the real internet!)
+  memory_mb: 4096                # RAM of the VM
+  boot_timeout: 240              # seconds to wait for the VM to start and the guest agent to report
+  extra_seconds: 180             # time allowed on top of timeout + baseline + settle before the run is stopped
+  install_sysmon: true           # copy this computer's Sysmon into the VM and install it there
+  disable_guest_defender: false  # turn off Microsoft Defender real-time protection INSIDE the VM only, so known
+                                 # malware is not quarantined before it runs (never touches this computer)
+  protected_client: true         # run the sandbox window in an AppContainer (extra isolation)
+  max_import_mb: 1024            # cap for artifacts copied back from the VM
+  max_output_mb: 2048            # stop the run when the VM writes more than this
+  keep_files: false              # keep the exchange folder (%TEMP%\ADAPT_VM\<id>) for troubleshooting
+  adapt_dir: ""                  # folder with adapt-cli.exe + _internal (empty = this ADAPT installation)
+
 tools:                           # empty = auto-detect
   ghidra: ""
   java: ""

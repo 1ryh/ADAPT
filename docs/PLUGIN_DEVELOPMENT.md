@@ -63,6 +63,43 @@ do this: `executor.launch(plan, on_created=tracker.attach)` and
 through WMI, the task scheduler or services, and processes that break away
 from the job, are only seen by polling.
 
+### Dynamic monitors in the disposable VM
+
+On a physical computer the dynamic phase usually runs inside a disposable VM
+(Windows Sandbox, see the README). There, the guest agent (`adapt-cli guest`)
+calls the same life-cycle on the same monitors, and the host imports the
+result. Every monitor works in both places as long as it follows these rules:
+
+* Publish results only through `ctx.report` (normalised collections,
+  `report.dynamic[<name>]`, findings, IOCs, warnings and errors) and register
+  output files with `ctx.add_artifact()` / `ctx.artifact_path()`. The host
+  imports exactly that. `ctx.shared` and anything kept in memory stay in the VM.
+* The import treats the guest report as hostile: values are type-checked, and
+  every artifact path must point into the analysis folder. If your monitor
+  stores *another* field with a path of a file that host code opens (links in
+  the HTML report, scans, parsing), add it to
+  `adapt.core.vm.importer.ARTIFACT_PATH_FIELDS`, otherwise the importer cannot
+  translate it. Artifacts of unknown file types arrive with `.infected`
+  appended (`SAFE_ARTIFACT_EXTENSIONS`).
+* The VM is a clean Windows with no extra tools. Monitors that need an
+  external program must raise `PluginUnavailable` when it is missing there
+  (`tools.*` settings are host paths and are not sent to the VM). Sysmon is the
+  exception: the host copies it into Windows Sandbox when `vm.install_sysmon`
+  is on.
+* Drop-in folders (`plugins\`, `signatures\`, `yara_rules\`, `tools.d\`) are
+  copied into the VM, so external monitors run there too, with the same
+  `plugins.<name>.*` options. Host-only settings (`tools`, `vm`,
+  `general.output_dir`, `general.extra_plugin_dirs`, `dynamic.staging_dir`) are
+  removed from the configuration the guest receives. So are `plugins.<name>.*`
+  options holding an absolute path the VM does not have (another drive, a user
+  profile, anything outside `C:\Windows`, `C:\Program Files*`,
+  `C:\ProgramData`, `C:\Users\Public` and `C:\Users\Default`): the plugin gets
+  its default value there, so check such paths in `setup()` instead of
+  assuming they exist.
+* While the VM runs, the plugin status shown on the host comes from the
+  guest's heartbeat. Monitors that never report there end up as `skipped`
+  ("did not run in Windows Sandbox").
+
 ### Plugin attributes
 
 ```python
@@ -210,6 +247,7 @@ rules and reports can be regenerated later from a saved `report.json`. Data in
 | `enhanced_logging` | `changed[], restored[], errors[], already_enabled[], backup_file, stale_backup_restored`. **Admin only** (order 1): temporarily enables PowerShell script-block/module logging, process-creation command lines, audit policies and the `channels` (DNS-Client, TaskScheduler operational logs), and restores the previous settings in `stop()`; a backup file left by an interrupted run is restored at the next start. Options: `scriptblock_logging`, `module_logging`, `process_cmdline`, `audit_policies` (all true), `channels`, `backup_path` |
 | `api_trace` | `engine, launched, root_pid, command_line, processes[{pid, ppid, name, command_line, is_root, instrumented, arch, hooks, origin, detach_reason, crash, exit_hang}], calls_total, calls_stored, calls[{t, pid, tid, api, cat, caller, caller_sys, args, ret}]` (capped by `max_stored_calls`), `summary{api: count}`, `categories{category: count}`, `sleep_requested_ms, sleep_skipped, dropped_per_api{}, dropped_messages, event_counts{}, children[], hook_failures[], stats{pid: {...}}, output{pid: stdout/stderr}, options{}, errors[]`. Categories (option `categories`, empty = all): `process`, `injection`, `file`, `registry`, `network`, `sync`, `service`, `crypto`, `anti_analysis`, `discovery`, `privilege` (AdjustTokenPrivileges / RtlAdjustPrivilege with privilege names), `loading`, `input`, `sleep`. Traces PE samples, and scripts only with `trace_scripts`. Events are also published as normalised records with `source="frida"` (failed DNS lookups carry DNS-style rcodes such as `NXDOMAIN`, `NODATA` or `SERVFAIL`; unknown error codes stay numeric) and IOCs (`mutex`, `service`, `user_agent`, `pipe`) with source `dynamic:api_trace`. If the Frida launch fails: `{launched: false, errors: [...]}` and the default executor starts the sample |
 | `dropped_files` | written by the `dropped_files` post-processor: `[{path, original_path, copy, size, md5, sha1, sha256, file_type, category, is_executable, executed, attributed, yara[]}]`. Only the preserved copy is opened, never the original path |
+| `vm` | written by the pipeline when the dynamic phase ran (or should have run) in a disposable VM: `provider, title, mode, networking, memory_mb, guest_dirs[]` plus provider details (Windows Sandbox: `launcher, wsb_cli`), `state` (`done`, `cancelled`, `error`, `refused`, `boot_timeout`, `run_timeout`, `output_limit`, `closed`, `failed`, `unavailable`), `ok, message, hint` (`unavailable` only), `boot_seconds, run_seconds, stopped` (VM closed automatically), `sysmon{installed, message, ...}, defender{requested, disabled, message}, guest{environment{}, summary{}, exit_reason, duration_seconds}, guest_tools{}`, `imported` = `{files_copied, bytes_copied, files_renamed, files_neutralised, paths_cleared, items_dropped, skipped[{path, reason}]}` or `null` when nothing could be imported. `report.meta.host` then describes the VM and `report.meta.analysis_host` the computer that started it. Display helpers: `adapt.core.vm.display.vm_rows()` |
 
 ### `report.meta[...]` and `report.timeline` (post-processors)
 
@@ -331,6 +369,16 @@ A batch run also writes `summary.html` and combined `iocs.csv` /
 indicators are not produced for `pipe`, `service`, `scheduled_task`,
 `command`, `pdb_path`, `crypto_wallet` and `ja3` IOCs.
 
+> [!NOTE]
+> Report strings can contain a lone UTF-16 surrogate, for example from a file,
+> registry or mutex name with an unpaired surrogate. Python cannot encode such
+> a string as strict UTF-8. Reporters and rule generators should write files
+> with `errors="backslashreplace"` (or `_common.atomic_write_text`), which
+> keeps JSON valid as a `\udXXX` escape. Do not pass report strings to strict
+> encoders such as `str.encode()` or `uuid.uuid5()` without handling
+> `UnicodeEncodeError`; `_stix._uuid5` shows one way to do it. Results imported
+> from the disposable VM already have such characters replaced with U+FFFD.
+
 ### `ctx.shared[...]` (same process only, not persisted)
 
 | Key | Producer | Content |
@@ -345,6 +393,7 @@ indicators are not produced for `pipe`, `service`, `scheduled_task`,
 | `memory_strings` | `memory` | raw, unfiltered strings recovered from process memory (capped at 50000). Rule generators should prefer the persisted, noise-filtered `report.dynamic["memory"]["interesting_strings"]` |
 | `api_trace` | `api_trace` | `{root_pid, instrumented_pids, detached}`. Frida detaches in `before_terminate`, before the memory/handle monitors run |
 | `launch_plan` | pipeline | `executor.LaunchPlan` (method, argv, cwd, new_console, use_shell_execute) of the current dynamic run |
+| `vm_decision` | pipeline | `adapt.core.vm.VMDecision` (`use, mode, provider, reason, hint`): whether this sample's dynamic phase runs in a disposable VM and why |
 | `html_report` | `html_report` | path of the HTML report |
 
 ---
@@ -502,5 +551,95 @@ installed are listed under `missing`; that is not an error, and the plugin is
 .\.venv\Scripts\python.exe -m adapt rules reports\...\report.json   # regenerate rules
 ```
 
-> Dynamic analysis executes the sample. Only run real malware inside an
-> isolated, snapshotted virtual machine.
+> Dynamic analysis executes the sample. Only run real malware inside a
+> disposable VM: Windows Sandbox (`--vm`) or an isolated, snapshotted virtual
+> machine.
+
+The VM support has its own tests that never start a real sandbox: a fake
+provider (`tests/core/_vm_fixtures.py`) simulates the VM, and one test runs the
+real guest agent on this computer against a copy of `whoami.exe`:
+
+```powershell
+.\.venv\Scripts\python.exe tests\run_all.py core       # includes tests/core/test_vm_*.py
+```
+
+---
+
+## 8. Disposable VM providers
+
+A *provider* starts a throw-away VM for one sample and makes the guest agent
+run in it. Windows Sandbox (`adapt/core/vm/windows_sandbox.py`) is built in.
+Everything else is shared by all providers: preparing the exchange folder,
+waiting for the guest, cancelling, size limits and the safe import
+(`adapt/core/vm/runner.py`, `importer.py`). A provider can live in a drop-in
+plugin file. `@register_provider` runs when ADAPT imports the file, and the
+provider then appears in *Settings → Virtual machine → Provider*
+(`vm.provider`).
+
+```python
+# plugins\hyperv_checkpoint.py - sketch of a provider for an existing Hyper-V VM
+import time
+
+from adapt.core.vm import register_provider
+from adapt.core.vm.base import VMAvailability, VMError, VMProvider
+
+
+@register_provider
+class HyperVCheckpointProvider(VMProvider):
+    name = "hyperv_checkpoint"            # value of vm.provider
+    title = "Hyper-V (clean checkpoint)"  # shown in the GUI, CLI and reports
+    guest_in = r"C:\ADAPT_In"             # where job.in_dir appears in the guest (read-only)
+    guest_out = r"C:\ADAPT_Out"           # where job.out_dir appears in the guest (writable)
+    guest_adapt = r"C:\ADAPT"             # where adapt-cli.exe + _internal run in the guest
+
+    def availability(self) -> VMAvailability:
+        # quick and never raises; cache slow checks (see invalidate_cache)
+        vm = self.config.get("vm.hyperv_name", "")
+        if not vm:
+            return VMAvailability(False, reason="no VM configured", hint="Set vm.hyperv_name.")
+        return VMAvailability(True, details={"vm": vm})
+
+    def prepare(self, job) -> None:
+        ...  # write provider files into job.exchange_dir (job.in_dir already holds job.json + sample)
+
+    def start(self, job) -> None:
+        ...  # revert to the clean checkpoint, start the VM, share job.in_dir and job.out_dir,
+        #      and make it run:  <guest_adapt>\adapt-cli.exe guest <guest_in>\job.json --out <guest_out>
+        job.started_at = time.time()          # raise VMError("...") if it cannot start
+
+    def is_running(self, job):
+        return None                           # True / False when known, None when unknown
+
+    def stop(self, job, timeout: float = 60.0) -> bool:
+        ...  # turn the VM off and revert it; True when it is gone
+        return True
+```
+
+| Method / attribute | Contract |
+|---|---|
+| `availability()` | **Required.** Returns `VMAvailability(available, reason, hint, details)`. Must be fast and never raise. `reason` and `hint` are shown to the user (GUI status, `adapt-cli env`, the physical-host prompt) |
+| `invalidate_cache()` | class method, forget cached availability (*Check again* button) |
+| `prepare(job)` | optional: write configuration or scripts. Raise `VMError` to abort before anything starts |
+| `start(job)` | **Required.** Start the VM, set `job.started_at`, raise `VMError` on failure. The runner then calls `stop()`, and the sample is **never** run on the host instead |
+| `is_running(job)` | `True`/`False`/`None`. `False` after `True` for more than a few seconds without `done.json` ends the run as `closed` |
+| `stop(job, timeout)` | make sure the VM is gone (revert or discard it). Called after every run, also after failures. Return `False` if it may still be running; the user is then asked to close it |
+| `cleanup(job)` | optional: remove leftovers after the import |
+| `guest_paths(job)` | folders as the guest sees them; used to translate guest paths in the imported report |
+| `info()` | extra details for `report.dynamic.vm` |
+| `untrusted_output` | keep `True` for real VMs: the importer then treats the output as hostile |
+
+`VMJob` gives the provider `run_id`, `exchange_dir`, `in_dir` (read-only for the
+guest: `job.json`, `sample\`, `adapt\` with `adapt-cli.exe` and the drop-in
+folders, optional `tools\` with Sysmon), `out_dir` (writable: `status.json`,
+`result\`, `done.json`), `adapt_dir` (the host build with `_internal`, which
+the guest needs next to `adapt-cli.exe`), `networking`, `memory_mb`,
+`protected_client`, and `state`, a dict for the provider's own handles.
+The settings in the `vm:` section reach the provider through `self.config`.
+That section is never sent to the guest.
+
+Guest side: `adapt-cli.exe guest <job.json> --out <folder>` refuses to run
+unless `environment.detect_environment()` reports a VM. It installs Sysmon,
+turns off Defender and powers the machine off only inside Windows Sandbox. With
+any other provider, `stop()` has to turn off and revert the VM. The exchange
+format (`adapt/core/vm/exchange.py`) is versioned (`JOB_VERSION`), and both
+sides replace files atomically and enforce size limits when reading.

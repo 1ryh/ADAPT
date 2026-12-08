@@ -108,6 +108,9 @@ class Correlate(PostProcessor):
         # --------------------------------------------------------------- files
         run_dir, staging_root = staging_dirs(ctx)
         own_dirs = [str(ctx.output_dir), str(ctx.artifacts_dir)]
+        vm_info = report.dynamic.get("vm") if isinstance(report.dynamic.get("vm"), dict) else {}
+        # folders ADAPT itself used inside a disposable VM (job, results, guest agent)
+        own_dirs += [d for d in (vm_info.get("guest_dirs") or []) if isinstance(d, str) and len(d) > 3]
         staged = ctx.sample.staged_path or ctx.execution.staged_path
         other_staging = bool(self.opt("flag_other_staging", True))
         for ev in report.files:

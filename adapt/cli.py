@@ -3,6 +3,7 @@
 Examples::
 
     adapt-cli analyze sample.exe
+    adapt-cli analyze sample.exe --vm          (dynamic phase in a disposable Windows Sandbox)
     adapt-cli analyze C:\\samples --recursive --timeout 120 --rules yara,sigma
     adapt-cli analyze dropper.ps1 --no-dynamic
     adapt-cli rules reports\\20250101_120000_sample.exe_1a2b3c4d\\report.json
@@ -39,7 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="adapt-cli",
         description=f"{APP_FULL_NAME} {__version__} - automated dynamic malware analysis with YARA, Sigma and "
                     f"Snort rule generation.",
-        epilog="Dynamic analysis EXECUTES the sample. Only analyse malware inside an isolated virtual machine.",
+        epilog="Dynamic analysis EXECUTES the sample. On a physical computer ADAPT runs it in a disposable Windows "
+               "Sandbox VM when that is available (see 'adapt-cli env'); otherwise only analyse malware inside an "
+               "isolated virtual machine.",
     )
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.add_argument("-c", "--config", help="use this configuration file instead of the default config.yaml")
@@ -64,6 +67,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-kill", action="store_true", help="do not terminate the sample's processes at the end")
     p.add_argument("--allow-host", action="store_true",
                    help="allow dynamic analysis on a physical (non-VM) host - DANGEROUS")
+    vm_group = p.add_mutually_exclusive_group()
+    vm_group.add_argument("--vm", dest="vm_mode", action="store_const", const="always", default="",
+                          help="run the sample in a disposable VM (Windows Sandbox); if the VM cannot be used the "
+                               "dynamic phase is skipped - the sample is never executed on this computer")
+    vm_group.add_argument("--no-vm", dest="vm_mode", action="store_const", const="never", default="",
+                          help="do not use the disposable VM (execute the sample on this machine)")
     p.add_argument("--enable", default="", help="comma separated plugins to enable for this run")
     p.add_argument("--disable", default="", help="comma separated plugins to disable for this run")
     p.add_argument("--only", default="",
@@ -104,6 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("gui", help="start the graphical user interface")
     p.add_argument("samples", nargs="*", help="files to add to the queue on start-up")
     p.add_argument("--theme", choices=("dark", "light"), help="theme for this session (not saved)")
+
+    p = sub.add_parser("guest", help="internal: guest agent that runs inside the disposable VM")
+    p.add_argument("job", help="job.json written by the host")
+    p.add_argument("--out", required=True, help="output folder shared with the host")
+    p.add_argument("--allow-host", action="store_true",
+                   help="testing only: also run when this computer does not look like a VM - DANGEROUS")
     return parser
 
 
@@ -192,7 +207,9 @@ class _ProgressPrinter:
     def __init__(self, quiet: bool):
         self.quiet = quiet
         self.last_stage = ""
+        self.last_message = ""
         self.last_time = 0.0
+        self.last_wait = 0.0
 
     def __call__(self, event: str, payload: dict) -> None:
         from adapt.core.events import EV_PROGRESS, EV_SAMPLE_FINISHED, EV_SAMPLE_STARTED
@@ -202,23 +219,52 @@ class _ProgressPrinter:
             _print(f"    output: {payload['output_dir']}")
         elif event == EV_PROGRESS and not self.quiet:
             stage = payload.get("stage", "")
+            message = str(payload.get("message", "") or "")
+            plain = message[4:] if message.startswith("VM: ") else message  # dynamic phase inside the VM
             now = time.time()
-            if stage == "dynamic" and payload.get("message", "").startswith("Sample running"):
+            if stage == "dynamic" and plain.startswith("Sample running"):
                 if now - self.last_time < 10:
+                    return
+            elif stage == "vm":  # disposable VM: every step matters, but rate-limit the boot wait
+                if message.startswith("Waiting for"):
+                    if now - self.last_wait < 15:
+                        return
+                    self.last_wait = now
+                elif stage == self.last_stage and message == self.last_message:
                     return
             elif stage == self.last_stage:
                 return
             self.last_stage = stage
+            self.last_message = message
             self.last_time = now
-            _print(f"    [{payload.get('percent', 0):5.1f}%] {stage}: {payload.get('message', '')}")
+            _print(f"    [{payload.get('percent', 0):5.1f}%] {stage}: {message}")
         elif event == EV_SAMPLE_FINISHED:
             report = payload.get("report")
             if report is None:
                 return
             _print(f"    verdict: {report.verdict.upper()}  score: {report.score}/100  findings: "
                    f"{len(report.findings)}  rules: {len(report.rules)}  errors: {len(report.errors)}")
+            vm_line = _vm_result_line(report)
+            if vm_line:
+                _print(f"    vm:      {vm_line}")
             if payload.get("html_report"):
                 _print(f"    report:  {payload['html_report']}")
+
+
+def _vm_result_line(report) -> str:
+    """One line about the disposable VM run of a sample ('' when no VM was involved)."""
+    from adapt.core.vm.display import vm_rows
+
+    dynamic = report.dynamic if isinstance(getattr(report, "dynamic", None), dict) else {}
+    rows = dict(vm_rows(dynamic.get("vm")))
+    if not rows:
+        return ""
+    extra = [f"{label} {rows[key]}" for key, label in (("Start-up time", "start-up"), ("Time in the VM", "in VM"))
+             if rows.get(key)]
+    if rows.get("Networking", "").startswith("ON"):
+        extra.append("networking ON")
+    return f"{rows.get('Provider', 'disposable VM')}: {rows.get('Result', '')}" + \
+        (f" ({', '.join(extra)})" if extra else "")
 
 
 # --------------------------------------------------------------------------
@@ -269,10 +315,17 @@ def cmd_analyze(args, config) -> int:
         execution_method=args.method,
         dll_export=args.dll_export,
         allow_physical_host=args.allow_host,
+        vm_mode=args.vm_mode or "",
         rule_types=_rule_types(args.rules) if args.rules is not None else list(
             config.list_of("analysis.rule_types") or RULE_TYPES),
         output_dir=args.out or "",
     )
+
+    decision = None
+    if options.dynamic:
+        from adapt.core import vm
+
+        decision = vm.decide(config, options, env)
 
     if not args.quiet:
         _print(f"{APP_FULL_NAME} {__version__}")
@@ -280,6 +333,9 @@ def cmd_analyze(args, config) -> int:
                f"Sysmon: {'running' if env.sysmon_running else 'not running'}")
         _print(f"Samples: {len(files)} | static: {options.static} | dynamic: {options.dynamic} | "
                f"timeout: {options.timeout}s | rules: {', '.join(options.rule_types) or 'none'}")
+        if decision is not None:
+            for line in _vm_decision_lines(decision, config, env):
+                _print(line)
 
     if options.dynamic and not env.is_vm and not options.allow_physical_host:
         answer: dict[str, bool] = {}
@@ -288,6 +344,11 @@ def cmd_analyze(args, config) -> int:
             if "value" not in answer:
                 if sys.stdin is not None and sys.stdin.isatty():
                     _print("\n!!! WARNING: this machine does not look like a virtual machine.")
+                    vm_decision = getattr(_ctx, "shared", {}).get("vm_decision") if _ctx is not None else None
+                    if vm_decision is not None and vm_decision.provider is not None and vm_decision.reason:
+                        _print(f"!!! A disposable {vm_decision.title} cannot be used: {vm_decision.reason}")
+                        if vm_decision.hint:
+                            _print(f"!!! {vm_decision.hint}")
                     _print("!!! Dynamic analysis EXECUTES the sample and may infect this computer.")
                     try:
                         reply = input("!!! Type YES to execute samples on this host anyway: ")
@@ -321,6 +382,44 @@ def cmd_analyze(args, config) -> int:
             _print(f"  {c.report.verdict.upper():10} {c.report.score:3}  {c.report.sample.name}")
         _print(f"Output: {results[0].output_dir.parent}")
     return 0 if results else 1
+
+
+def _vm_decision_lines(decision, config, env) -> list[str]:
+    """Human readable 'where does the sample run' lines for the analyze banner."""
+    from adapt.core.config import as_bool
+
+    networking = ("ON - the sample can reach the internet" if as_bool(config.get("vm.networking", False), False)
+                  else "off")
+    if decision.use:
+        return [f"Dynamic analysis: in a disposable {decision.title} (networking {networking}) - the sample is "
+                f"not executed on this computer"]
+    # decision.title is the generic "disposable VM" when the provider could not even be created (vm.provider typo)
+    name = decision.title if decision.provider is not None else ""
+    if decision.mode == "always":
+        what = f"{name} cannot be used" if name else "none can be used"
+        lines = [f"Dynamic analysis: SKIPPED - a disposable VM is required but {what}: {decision.reason}"]
+    elif env.is_vm:
+        lines = ["Dynamic analysis: on this machine (it is a virtual machine)"]
+    elif decision.mode == "never":
+        lines = ["Dynamic analysis: on THIS computer (disposable VM disabled)"]
+    else:
+        lines = [f"Dynamic analysis: disposable {name or 'VM'} not available - {decision.reason}"]
+    if decision.hint and not decision.use:
+        lines.append(f"    {decision.hint}")
+    return lines
+
+
+def _vm_summary_lines(summary: dict) -> list[str]:
+    title = summary.get("title") or summary.get("provider") or "disposable VM"
+    if summary.get("available"):
+        lines = [f"Disposable VM ({title}): available"]
+    else:
+        lines = [f"Disposable VM ({title}): NOT available - {summary.get('reason') or 'unknown reason'}"]
+        if summary.get("hint"):
+            lines.append(f"    {summary['hint']}")
+    lines.append(f"    mode: {summary.get('mode', 'auto')} | networking: "
+                 f"{'ON' if summary.get('networking') else 'off'} (setting vm.networking)")
+    return lines
 
 
 def cmd_reprocess(args, config, rules: bool, reports: bool) -> int:
@@ -387,10 +486,14 @@ def cmd_plugins(args, config) -> int:
 def cmd_tools(args, config) -> int:
     from adapt.core.tools import ToolLocator
 
+    from adapt.core import vm
+
     locator = ToolLocator(config)
     found = locator.detect_all()
+    summary = vm.availability_summary(config)
     if getattr(args, "json", False):
-        _print(json.dumps({"tools": found, "invalid_settings": dict(locator.invalid)}, indent=2))
+        _print(json.dumps({"tools": found, "invalid_settings": dict(locator.invalid), "vm": summary}, indent=2,
+                          default=str))
         return 0
     for name, path in found.items():
         _print(f"  {name:10} {path or '-- not found --'}")
@@ -398,15 +501,22 @@ def cmd_tools(args, config) -> int:
         _print("\nInvalid tool settings (ignored, auto-detection used instead):")
         for name, value in locator.invalid.items():
             _print(f"  tools.{name} = {value}")
+    _print()
+    for line in _vm_summary_lines(summary):
+        _print(line)
     return 0
 
 
 def cmd_env(args, config) -> int:
     from adapt.core.environment import detect_environment
 
+    from adapt.core import vm
+
     env = detect_environment()
     _print(json.dumps(env.to_dict(), indent=2))
     _print(f"\n{env.isolation_summary}")
+    for line in _vm_summary_lines(vm.availability_summary(config)):
+        _print(line)
     return 0
 
 
@@ -448,6 +558,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
     if args.command == "gui":
         return cmd_gui(args)
+    if args.command == "guest":  # inside the disposable VM; the configuration comes from the job file
+        from adapt.core.vm.guest import run_guest
+
+        return run_guest(args.job, args.out, allow_host=args.allow_host, verbose=args.verbose)
     config = _load_config(args)
     try:
         if args.command in ("analyze", "a"):

@@ -12,6 +12,9 @@ it, the pipeline asks :meth:`PipelineThread._confirm`, which emits
 blocks the worker until the GUI answers. The answer is cached for this run only
 (in memory) and is never written to the configuration. Without a connected
 handler (``confirm_handler_connected`` False) the answer is always "skip".
+The pipeline only asks when the sample would run on *this* machine - not when
+the dynamic phase runs in a disposable VM (``vm.mode``). When a disposable VM
+was wanted but could not be used, :attr:`ConfirmRequest.vm_note` says why.
 """
 
 from __future__ import annotations
@@ -41,9 +44,10 @@ MODE_REPROCESS = "reprocess"
 class ConfirmRequest:
     """'Execute samples on this physical host?' - created by the worker, answered by the GUI."""
 
-    def __init__(self, sample_name: str, environment: Any = None):
+    def __init__(self, sample_name: str, environment: Any = None, vm_note: str = ""):
         self.sample_name = sample_name
         self.environment = environment
+        self.vm_note = str(vm_note or "")  # why the disposable VM could not be used (empty: not applicable)
         self._event = threading.Event()
         self._answer: Optional[str] = None
 
@@ -224,8 +228,8 @@ class PipelineThread(QThread):
                 if not self.confirm_handler_connected or self.cancel_token.cancelled:
                     self._confirm_answer = ANSWER_SKIP
                 else:
-                    request = ConfirmRequest(getattr(ctx.sample, "name", ""), getattr(self.pipeline, "environment",
-                                                                                     None))
+                    request = ConfirmRequest(getattr(ctx.sample, "name", ""),
+                                             getattr(self.pipeline, "environment", None), _vm_note(ctx))
                     self._pending_confirm = request
                     self.confirm_requested.emit(request)
                     answer = request.wait(self.cancel_token)
@@ -239,6 +243,20 @@ class PipelineThread(QThread):
                     else:
                         log.warning("Dynamic analysis skipped - execution on a physical host was not confirmed")
             return self._confirm_answer == ANSWER_EXECUTE
+
+
+def _vm_note(ctx) -> str:
+    """Why the disposable VM was not used for this sample (shown in the physical-host warning)."""
+    try:
+        decision = getattr(ctx, "shared", {}).get("vm_decision")
+        if decision is None or decision.provider is None or not decision.reason:
+            return ""
+        note = f"A disposable {decision.title} could not be used: {str(decision.reason).rstrip('.')}."
+        if decision.hint:
+            note += f"\n{decision.hint}"
+        return note
+    except Exception:  # pragma: no cover - defensive, the warning works without the note
+        return ""
 
 
 def _ctx_summary(ctx) -> dict:

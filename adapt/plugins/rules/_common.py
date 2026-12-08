@@ -971,7 +971,9 @@ SCRIPT_INTERPRETERS = frozenset({
     "msiexec.exe", "hh.exe",
 })
 
-_STAGING_RE = re.compile(r"(?i)[\\/]ADAPT_Staging([\\/]|$)")
+#: ADAPT's staging folder and the folders of the disposable VM exchange (host side %TEMP%\ADAPT_VM, guest side
+#: C:\ADAPT_In, C:\ADAPT_Out, C:\ADAPT_Run and the guest agent in C:\ADAPT)
+_STAGING_RE = re.compile(r"(?i)(?:[\\/]ADAPT_(?:Staging|In|Out|Run|VM)|(?<![a-z0-9])[a-z]:[\\/]ADAPT)([\\/]|$)")
 _ENV_PREFIXES = (
     ("%localappdata%", "\\AppData\\Local"),
     ("%appdata%", "\\AppData\\Roaming"),
@@ -1040,7 +1042,8 @@ def private_markers(ctx: Any) -> list[str]:
     sources: list[Any] = [getattr(ctx, "environment", None)]
     meta = getattr(ctx.report, "meta", None)
     if isinstance(meta, dict):
-        sources.extend([meta.get("host"), meta.get("environment")])
+        # analysis_host: the physical computer when the sample ran in a disposable VM (meta.host is the VM)
+        sources.extend([meta.get("host"), meta.get("environment"), meta.get("analysis_host")])
     out: list[str] = []
     for src in sources:
         if src is None:

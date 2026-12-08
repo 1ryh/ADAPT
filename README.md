@@ -9,10 +9,12 @@ rules**. Every part of it is a plugin, so new features can be dropped in
 without rebuilding the executable.
 
 > [!CAUTION]
-> Dynamic analysis **executes the sample on the machine ADAPT runs on**. Analyse
-> real malware only inside a disposable, isolated virtual machine (snapshot
-> first, host-only or simulated network). ADAPT detects physical hosts and
-> refuses to run samples there unless you explicitly confirm.
+> Dynamic analysis **executes the sample**. On a physical computer ADAPT runs
+> it in a **disposable Windows Sandbox VM** that is created for the sample and
+> thrown away afterwards (see [Disposable VM](#disposable-vm-windows-sandbox)).
+> Without Windows Sandbox, analyse real malware only inside your own isolated
+> virtual machine (snapshot first, host-only or simulated network). ADAPT never
+> executes a sample on a physical computer unless you explicitly confirm.
 
 ---
 
@@ -55,7 +57,10 @@ combined rule files (`combined.yar`, `combined.yml`, `combined_snort2.rules`,
 
 ## Quick start (pre-built executable)
 
-1. Copy the `dist\ADAPT` folder into the analysis VM.
+1. Copy the `dist\ADAPT` folder to the analysis computer. On a physical PC,
+   turn on Windows Sandbox once (see
+   [Disposable VM](#disposable-vm-windows-sandbox)) and every sample runs in a
+   fresh, throw-away VM. Otherwise copy the folder into your own analysis VM.
 2. Optional tools are picked up automatically when installed (see
    [Optional tools](#optional-tools)).
 3. Start **`ADAPT.exe`**. Add files with **Add files…** / **Add folder…** or
@@ -74,19 +79,21 @@ adapt-cli.exe analyze C:\samples\evil.exe                 # full static + dynami
 adapt-cli.exe analyze C:\samples\*.exe -t 120 -o D:\out   # several files, 2 minute run each
 adapt-cli.exe analyze sample.dll --export DllRegisterServer
 adapt-cli.exe analyze doc.ps1 --no-dynamic                # static only (never executes)
+adapt-cli.exe analyze sample.exe --vm                     # run it only in a disposable Windows Sandbox
+adapt-cli.exe analyze sample.exe --no-vm                  # run it on this machine (your own analysis VM)
 adapt-cli.exe analyze sample.exe --rules yara,sigma       # only some rule types
 adapt-cli.exe rules  reports\20261207_120000_evil.exe_1a2b3c4d   # regenerate rules
 adapt-cli.exe rules  reports\...\report.json --set rules.sigma.level=critical
 adapt-cli.exe report reports\...\report.json --signatures       # re-run signatures + reports
 adapt-cli.exe plugins                                     # list plugins (and load errors)
 adapt-cli.exe tools                                       # detected external tools
-adapt-cli.exe env                                         # admin / VM / Sysmon status
+adapt-cli.exe env                                         # admin / VM / Sysmon / Windows Sandbox status
 adapt-cli.exe config --set dynamic.timeout=90             # change configuration
 ```
 
 Run `adapt-cli.exe analyze -h` for every option (`--args`, `--method`,
 `--baseline`, `--settle`, `--no-kill`, `--enable/--disable/--only`,
-`--set KEY=VALUE`, `--json`, `--allow-host`).
+`--set KEY=VALUE`, `--json`, `--vm/--no-vm`, `--allow-host`).
 
 ### Administrator rights
 
@@ -102,6 +109,137 @@ ADAPT works without elevation. Running it **as administrator** enables:
 
 Plugins that need elevation show as *unavailable* when ADAPT is not elevated.
 The GUI offers *Help → Relaunch as administrator* (UAC prompt).
+
+---
+
+## Disposable VM (Windows Sandbox)
+
+On a physical computer ADAPT does not run samples on your system. It starts a
+fresh **Windows Sandbox** VM for every sample, runs the dynamic phase inside
+it, imports the results and lets Windows discard the VM. Whatever the sample
+changed is gone afterwards, and every sample of a batch starts from a clean
+system.
+
+```
+host: static analysis ─► Windows Sandbox (new VM for this sample) ─► import ─► correlation, signatures, rules, reports
+VM:   adapt-cli guest: optional Sysmon, dynamic monitors, run the sample, write results ─► VM shuts down and is discarded
+```
+
+Static analysis, correlation, signatures, rule generation and the reports
+still run on the host. Only the dynamic monitors run inside the VM.
+
+### One-time setup
+
+Windows Sandbox is part of Windows 10/11 **Pro, Enterprise and Education**
+(x64, hardware virtualization enabled in the firmware). Turn it on **once** in
+an elevated PowerShell (*Run as administrator*), then **restart Windows**:
+
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -All
+```
+
+ADAPT never enables the feature or elevates itself. `adapt-cli.exe env` and
+*Settings → Virtual machine* show whether Windows Sandbox can be used, and why
+not. That tab has a *Copy enable command* button for the command above and a
+*Check again* button.
+
+### Where samples run
+
+| `vm.mode` (GUI: *Run samples in*) | CLI | Behaviour |
+|---|---|---|
+| `auto` (default): *Disposable VM when available* | | Physical computer with Windows Sandbox: every sample runs in a new sandbox. ADAPT already inside a VM: samples run directly. No Windows Sandbox: ADAPT asks before anything runs on this computer and tells you why the VM could not be used |
+| `always`: *Disposable VM only* | `--vm` | Always use the sandbox. If it cannot be used, the dynamic phase is skipped with an error |
+| `never`: *This machine* | `--no-vm` | Run samples directly, only inside your own analysis VM |
+
+A sandbox run that fails (start error, timeout, window closed) **never** falls
+back to executing the sample on the host. The report says what happened.
+
+### Network access (off by default)
+
+The sandbox has **no network access** (`vm.networking: false`). Samples
+cannot reach the internet or your local network. DNS lookups and connection
+attempts that the API tracer sees are still reported, but there is little or
+no traffic to capture, so fewer network IOCs and Snort rules are produced. To
+let samples go online, turn on *Settings → Virtual machine → Internet access in
+the VM* (it asks you to confirm) or run
+`adapt-cli.exe config --set vm.networking=true`.
+
+> [!WARNING]
+> With networking on, the sample talks to the real internet and can reach
+> other devices on your network. Use it only when you need live network
+> behaviour, and preferably behind an isolated connection.
+
+### What happens during a run
+
+1. ADAPT creates an exchange folder `%TEMP%\ADAPT_VM\<id>\`. Its `in\` part
+   holds the sample, the job description, `adapt-cli.exe` with your drop-in
+   folders (`plugins\`, `signatures\`, `yara_rules\`, `tools.d\`) and, when
+   Sysmon is installed on this computer, `Sysmon64.exe` with ADAPT's Sysmon
+   configuration. Host paths, your user name and host-only settings are not
+   passed on: plugin options that point to folders the VM doesn't have fall
+   back to their defaults inside the VM.
+2. A `.wsb` configuration starts the sandbox. `in\` and ADAPT's `_internal`
+   runtime folder are mapped **read-only**, and only `out\` is writable.
+   Clipboard, printer, audio, video and GPU sharing are off, and the sandbox
+   window runs as a protected client (`vm.protected_client`).
+3. After the automatic sign-in, the guest agent installs Sysmon
+   (`vm.install_sysmon`), runs the dynamic monitors on the sample and writes
+   progress and results to `out\`. The GUI and CLI show its progress.
+4. The agent shuts the sandbox down, and Windows discards it. If it does not
+   finish in time (`dynamic.timeout` + baseline + settle +
+   `vm.extra_seconds`), or the output grows beyond `vm.max_output_mb`, ADAPT
+   asks it to stop and closes the sandbox window it opened.
+5. ADAPT imports the results. Everything the VM wrote is treated as hostile:
+   size limits (`vm.max_import_mb`), only regular files are copied (no links
+   or junctions), files of unknown types get `.infected` appended, every
+   report field is type-checked and rebuilt, and guest paths are translated.
+   Nothing from the VM is executed. Then post-processing, signatures, rules
+   and reports run on the host as usual.
+
+The report's *Overview* has a **Disposable VM** section (provider, result,
+network access, time in the VM, imported files). `report.json → dynamic.vm`
+has the details, `meta.host` describes the sandbox and `meta.analysis_host`
+this computer. The agent's logs are kept as
+`artifacts\logs\vm_guest_console.log` and `vm_bootstrap.log`.
+
+Microsoft Defender stays on inside the sandbox. If it removes known malware
+before it can run, set `vm.disable_guest_defender: true`. This turns off
+real-time protection **inside the sandbox only**, never on this computer.
+
+### Settings (`vm:` section, *Settings → Virtual machine*)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mode` | `auto` | `auto`, `always` or `never` (see above) |
+| `provider` | `windows_sandbox` | VM technology. Plugins can add providers (see [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)) |
+| `networking` | `false` | internet access inside the VM |
+| `memory_mb` | `4096` | RAM of the VM |
+| `boot_timeout` | `240` | seconds to wait for the VM to start and the agent to report |
+| `extra_seconds` | `180` | time on top of timeout + baseline + settle before a run is stopped |
+| `install_sysmon` | `true` | copy this computer's Sysmon into the VM and install it there |
+| `disable_guest_defender` | `false` | turn off Defender real-time protection inside the VM |
+| `protected_client` | `true` | run the sandbox window in an AppContainer |
+| `max_import_mb` | `1024` | cap for the files copied back from the VM |
+| `max_output_mb` | `2048` | stop the run when the VM writes more than this |
+| `keep_files` | `false` | keep the exchange folder `%TEMP%\ADAPT_VM\<id>` for troubleshooting |
+| `adapt_dir` | `""` | folder with `adapt-cli.exe` + `_internal` for the VM (empty: this installation; from source: `dist\ADAPT`) |
+
+When you run ADAPT from source, the VM still needs the packaged build: run
+`build.ps1` once (ADAPT then uses `dist\ADAPT`) or set `vm.adapt_dir`.
+
+### Limitations
+
+* Windows runs only **one sandbox at a time**. Batches run one sample after
+  another, each in a new sandbox, and every sample adds the time the sandbox
+  needs to start. Close other Windows Sandbox windows before you start.
+* The guest agent starts after the sandbox signs in, which needs your
+  interactive desktop session. Leave the sandbox window open: ADAPT closes it
+  when the run is over. Closing it early ends the run.
+* The sandbox is a clean copy of your Windows version without extra software
+  (no Office, Java or other runtimes). Samples that need them may not run
+  completely.
+* Samples can detect Windows Sandbox (Hyper-V, user `WDAGUtilityAccount`) and
+  hide their behaviour.
 
 ---
 
@@ -129,6 +267,7 @@ The GUI offers *Help → Relaunch as administrator* (UAC prompt).
 | behaviour signatures | `signatures\*.yaml` | [signatures/README.md](signatures/README.md) |
 | YARA rules to scan samples, dropped files and memory | `yara_rules\*.yar` | [yara_rules/README.md](yara_rules/README.md) |
 | a wrapper for an external command-line tool | `tools.d\*.json` | [tools.d/README.md](tools.d/README.md) |
+| support for another disposable VM (Hyper-V, VirtualBox, ...) | `plugins\*.py` that registers a `VMProvider`, then set `vm.provider` | [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md#8-disposable-vm-providers) |
 | configuration changes | `config.yaml` (or the Settings dialog) | `config.example.yaml` |
 
 A drop-in plugin with the same `name` as a built-in plugin replaces it. The
@@ -175,6 +314,7 @@ adapt-cli.exe analyze %TEMP%\adapt_test_samples\ADAPTTestSample.exe
 
 ```
 adapt\core\        engine: pipeline, plugin system, models, executor, process tracker, config
+adapt\core\vm\     disposable VM: providers (Windows Sandbox), guest agent, safe result import
 adapt\plugins\     built-in plugins (static, dynamic, post, signatures, rules, reports)
 adapt\gui\         PySide6 user interface
 adapt\resources\   default config, signatures, YARA rules, tool definitions, templates,
@@ -187,8 +327,40 @@ adapt.spec, build.ps1, requirements.txt
 
 ## Troubleshooting
 
-* **"Dynamic analysis blocked: physical host"**: run ADAPT inside a VM, or
+* **"Dynamic analysis blocked: physical host"**: turn on Windows Sandbox (see
+  [Disposable VM](#disposable-vm-windows-sandbox)), run ADAPT inside a VM, or
   confirm the prompt (CLI: `--allow-host`) if you understand the risk.
+* **"Windows Sandbox is not enabled on this computer"** / **"... has not been
+  restarted yet"**: run the enable command from
+  [One-time setup](#one-time-setup) in an elevated PowerShell and restart
+  Windows. *Settings → Virtual machine → Check again* re-checks without
+  restarting ADAPT. Windows Home has no Windows Sandbox: use `vm.mode: never`
+  inside your own analysis VM.
+* **"the guest agent did not start within 240s"**: the sandbox window must
+  open and sign in while your desktop session is unlocked. Slow computers may
+  need a higher `vm.boot_timeout`. Look at `artifacts\logs\vm_bootstrap.log`
+  and `vm_guest_console.log` of the analysis, or set `vm.keep_files: true` to
+  keep the whole exchange folder `%TEMP%\ADAPT_VM\<id>\`.
+* **The guest agent fails right after the sandbox opens** (`vm_bootstrap.log`
+  shows copy errors or the agent exits at once): the sandbox reads ADAPT's
+  `_internal` folder straight from the ADAPT folder on this computer. If that
+  folder is in OneDrive with online-only files, right-click it → *Always keep
+  on this device*, or move ADAPT out of OneDrive (or point `vm.adapt_dir`
+  elsewhere). If the sandbox cannot see the mapped folders at all, try
+  `vm.protected_client: false`.
+* **"Windows Sandbox is already running"**: only one sandbox can run at a
+  time. Close the other sandbox window and start again.
+* **"the disposable VM needs the packaged ADAPT"**: you run ADAPT from source
+  without a build. Run `build.ps1`, or set `vm.adapt_dir` to a folder with
+  `adapt-cli.exe` and `_internal`.
+* **"could not copy the sample for the VM (blocked by antivirus?)"**: the
+  antivirus on this computer removed the sample before it reached the VM.
+  Analysing known malware on a host with real-time protection needs an
+  exclusion for the sample folder and `%TEMP%\ADAPT_VM`, which is your
+  decision to make.
+* **The sandbox window stays open after a run**: ADAPT closes only windows it
+  opened itself and warns when it could not. Close the window by hand; Windows
+  discards the sandbox either way.
 * **No network traffic**: install Npcap and Wireshark, or run ADAPT as
   administrator (pktmon). `adapt-cli.exe tools` shows which capture backend
   was found.
@@ -224,8 +396,10 @@ adapt.spec, build.ps1, requirements.txt
 
 ## Known limitations
 
-* Dynamic analysis is meant for a disposable VM. On a physical host it runs
-  only after explicit confirmation.
+* Dynamic analysis is meant for a disposable VM: Windows Sandbox (started
+  automatically, see [Disposable VM](#disposable-vm-windows-sandbox)) or your
+  own analysis VM. On a physical host without either it runs only after
+  explicit confirmation.
 * Without administrator rights, the Sysmon and Security logs, pktmon,
   enhanced logging and memory access to elevated processes are unavailable.
 * IOC attribution: events from the sample's process tree (exact PID from
@@ -258,9 +432,10 @@ adapt.spec, build.ps1, requirements.txt
   console window. A script that waits for input (`pause`, `set /p`,
   `Read-Host`) waits until someone answers in that window or the analysis
   timeout ends the run.
-* Batch analysis runs the samples one after another on the same system and
-  does not undo what an earlier sample changed. For independent results, revert
-  the VM to a clean snapshot before each sample.
+* Without the disposable VM, batch analysis runs the samples one after
+  another on the same system and does not undo what an earlier sample
+  changed. For independent results, revert the VM to a clean snapshot before
+  each sample. With Windows Sandbox every sample gets a new VM.
 * Registry results are the net change between two snapshots, plus what the
   API tracer and Sysmon saw. Without Sysmon, values that exist only briefly
   can be missed.

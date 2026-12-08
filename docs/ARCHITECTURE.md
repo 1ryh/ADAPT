@@ -11,7 +11,7 @@ maintains the core or adds larger features. Plugin authors only need
 | Easy to extend | Every analysis step is a plugin, discovered automatically. Signatures, YARA rules, tool wrappers and configuration are data files in drop-in folders next to the exe. |
 | Robust | One failing plugin never aborts an analysis. Errors go to `report.errors` and `report.plugin_status`. Missing tools or missing admin rights make plugins *unavailable*; they do not crash anything. |
 | Reproducible output | `report.json` holds everything. Rules and reports can be regenerated from it later (`adapt-cli rules`, `adapt-cli report`) without running the sample again. |
-| Safe by default | Dynamic analysis is refused on a physical host unless the analyst explicitly confirms. Samples always run from a staging copy, and the whole process tree is killed at the end. |
+| Safe by default | On a physical computer the dynamic phase runs in a fresh Windows Sandbox VM that is discarded after every sample (`vm.mode`, no network by default). A failed VM run never falls back to the host. Without a disposable VM, dynamic analysis is refused on a physical host unless the analyst explicitly confirms. Samples always run from a staging copy, and the whole process tree is killed at the end. |
 | Two front-ends, one engine | The GUI (`ADAPT.exe`) and the CLI (`adapt-cli.exe`) both drive the same `AnalysisPipeline`. |
 
 ## 2. Package layout
@@ -36,6 +36,15 @@ adapt/
 │   ├── paths.py            source vs frozen paths, extension folders
 │   ├── events.py           EventBus (progress/log), CancelToken
 │   ├── logsetup.py, utils.py
+│   └── vm/                 disposable VM for the dynamic phase (section 3)
+│       ├── __init__.py     provider registry, decide(): vm.mode auto / always / never
+│       ├── base.py         VMProvider base class, VMJob, VMAvailability, VMRunResult
+│       ├── windows_sandbox.py  built-in provider: .wsb file, bootstrap.cmd, start / stop
+│       ├── runner.py       VMRunner: exchange folder, start, follow heartbeats, stop, import
+│       ├── guest.py        guest agent (adapt-cli guest), runs the dynamic phase in the VM
+│       ├── importer.py     hardened import of the guest's report.json and artifacts
+│       ├── exchange.py     job / status / done files, atomic JSON writes, size limits
+│       └── display.py      VM summary rows for the HTML report, GUI and CLI
 ├── plugins/
 │   ├── static/             hashes, fileinfo, pe, strings, script, ghidra, yara_scan, capa, floss, external_tools
 │   ├── dynamic/            api_trace, network, filesystem, registry, system_state, eventlogs,
@@ -47,7 +56,7 @@ adapt/
 ├── gui/                    PySide6 front-end (main window, worker thread, settings, report view)
 ├── resources/              default_config.yaml, signatures, yara_rules, tools.d, templates,
 │                           ghidra_scripts, frida agent, sysmon config, icons
-├── cli.py                  command line interface
+├── cli.py                  command line interface (incl. the internal 'guest' command)
 ├── main_gui.py / main_cli.py   PyInstaller entry points
 ```
 
@@ -58,9 +67,13 @@ flowchart TD
     A["Sample(s) selected in GUI / CLI"] --> B["AnalysisPipeline.analyze_batch"]
     B --> C["identify file type, hash, create output folder"]
     C --> S["STATIC plugins (ordered)"]
-    S --> D{"dynamic enabled and allowed?"}
+    S --> D{"dynamic enabled and sample executable?"}
     D -- "no" --> P
-    D -- "yes" --> E["stage copy in %TEMP%\\ADAPT_Staging"]
+    D -- "yes" --> W{"where? (vm.decide)"}
+    W -- "disposable VM" --> X["VMRunner: the same monitors run in Windows Sandbox, results imported"]
+    X --> P
+    W -- "physical host, not confirmed" --> P
+    W -- "this machine (VM or confirmed host)" --> E["stage copy in %TEMP%\\ADAPT_Staging"]
     E --> F["monitors start()"]
     F --> G["launch: api_trace (Frida) or executor"]
     G --> H["tick() loop until timeout / tree exited / cancel"]
@@ -158,6 +171,112 @@ Key points:
   the end of the run window and the monitor end. `ctx.in_window(epoch)` lets
   log-based monitors (event logs, Sysmon) keep only relevant records.
 
+### Dynamic phase in a disposable VM
+
+On a physical computer the dynamic phase can run in a throw-away virtual
+machine instead (`core/vm/`). Static analysis, correlation, signatures, rule
+generation and reports stay on the host. Only the dynamic monitors run in the
+VM, with the same `adapt-cli.exe` and the same plugins.
+
+```mermaid
+sequenceDiagram
+    participant P as Pipeline (host)
+    participant R as VMRunner
+    participant V as Provider (Windows Sandbox)
+    participant G as Guest agent (in the VM)
+    participant I as GuestImporter
+    P->>P: vm.decide() - mode, provider availability, packaged build
+    P->>R: run()
+    R->>R: exchange folder - in (job.json, sample, adapt-cli.exe, drop-ins, Sysmon) and out
+    R->>V: prepare(job) - adapt.wsb and bootstrap.cmd
+    R->>V: start(job) - opens adapt.wsb
+    V->>G: logon command starts adapt-cli guest C:\ADAPT_In\job.json
+    G->>G: install Sysmon, then run_dynamic_phase() - monitors, launch, tick, kill tree
+    loop until done.json, timeout, cancel or window closed
+        G-->>R: status.json heartbeat (percent, message, plugin states)
+        R-->>P: progress and plugin status
+    end
+    G-->>R: result\report.json and artifacts, then done.json
+    G->>V: shutdown - Windows discards the VM
+    R->>V: stop(job) - waits, then wsb stop, then closes the window it opened
+    R->>I: run(report.json)
+    I-->>P: dynamic results, processes, commands, registry, files, network, artifacts
+    P->>P: POST, SIGNATURES, RULES and REPORTS on the host
+```
+
+* **Decision.** `vm.decide()` runs before anything is staged. It reads
+  `vm.mode`, which `--vm` / `--no-vm` and the GUI's *Run samples in* box
+  override:
+
+  | `vm.mode` | Behaviour |
+  |---|---|
+  | `auto` (default) | If ADAPT already runs inside a VM, the sample runs locally as before. On a physical host the disposable VM is used when the provider is available and the packaged build exists. Otherwise the usual physical-host confirmation appears, and it now includes the reason and the fix (`decision.reason`, `decision.hint`). |
+  | `always` | Disposable VM or nothing. When it cannot be used, an error is recorded, `report.dynamic["vm"]["state"]` is `unavailable` and the dynamic phase is skipped. |
+  | `never` | The old behaviour: run on this machine (the physical-host confirmation still applies). |
+
+  The decision is kept in `ctx.shared["vm_decision"]` and never serialised.
+  Once the VM has been chosen, nothing that goes wrong (start failure, boot
+  timeout, crash, import error) makes ADAPT execute the sample on the host
+  instead. The dynamic phase is reported as failed.
+* **Exchange folder.** `VMRunner` prepares `%TEMP%\ADAPT_VM\<run id>\` with
+  two subfolders. `in\` is mapped read-only to `C:\ADAPT_In` and holds
+  `job.json`, the sample, `adapt-cli.exe`, the drop-in folders and, when
+  Sysmon is installed on the host, Sysmon. `out\` is mapped writable to
+  `C:\ADAPT_Out` and receives `status.json`, `result\` and `done.json`. The
+  build's `_internal` folder is mapped read-only to `C:\ADAPT\_internal`.
+  `job.json` (`exchange.build_job`) holds the analysis options (dynamic only,
+  `vm_mode: never`) and the configuration without the host-only keys
+  (`exchange.HOST_ONLY_CONFIG_KEYS`: tool paths, output and staging folders,
+  extra plugin folders and the `vm` section). `exchange.guest_config` also
+  drops plugin options that hold an absolute path the VM does not have (so the
+  plugin uses its default there; standard folders such as `C:\Windows` or
+  `C:\ProgramData` are kept), and any path-like value anywhere in the
+  configuration that contains your home folder, a user profile folder, your
+  user name or the computer name. That way no host path or user name reaches
+  the guest. Both sides replace files atomically
+  (`write_json_atomic`), and every reader enforces a size limit. The host
+  stops a run early by writing `in\cancel.flag`.
+* **Guest agent.** The provider's logon command (`bootstrap.cmd` for Windows
+  Sandbox) copies `adapt-cli.exe` next to the mapped runtime and starts
+  `adapt-cli guest C:\ADAPT_In\job.json --out C:\ADAPT_Out`
+  (`core/vm/guest.py`). The agent refuses to run unless
+  `detect_environment()` reports a VM. Inside Windows Sandbox only, it
+  installs Sysmon and, when `vm.disable_guest_defender` is set, turns off
+  Defender's real-time protection. It then calls
+  `AnalysisPipeline.run_dynamic_phase()`, which uses the same monitors,
+  executor and process tracker as a local run. It writes `status.json`
+  heartbeats (progress and plugin states), saves `result\report.json` and
+  `result\artifacts\`, writes `done.json` last and powers the sandbox off.
+  Windows then discards the VM.
+* **Waiting.** The host maps the guest's progress (31-75 %) onto its own
+  progress bar (33-74 %) and mirrors plugin states into `report.plugin_status`.
+  The limits are `vm.boot_timeout` until the first heartbeat, then a run
+  budget (timeout + baseline + settle + `vm.extra_seconds`), plus
+  `vm.max_output_mb` for the output folder. A sandbox window that is closed
+  also ends the run. After a stop request (cancel, run budget or output limit)
+  the guest has 30 s to finish. The end state is one of `done`, `cancelled`,
+  `error`, `refused`, `boot_timeout`, `run_timeout`, `output_limit` or
+  `closed`. The pipeline adds `failed` and `unavailable`.
+* **Import.** `GuestImporter` treats `out\` as hostile (see section 7). It
+  merges only dynamic results: `report.dynamic[...]`, processes, commands,
+  registry, files, network, IOCs, findings, artifacts, the timeline,
+  `ctx.execution` and the status of each dynamic plugin. The guest's static
+  results, rules, score and verdict are ignored, because the host computes
+  them. Guest paths (`C:\ADAPT_Out\result\...`) are translated to the host
+  analysis folder. `report.dynamic["vm"]` records the run (provider, mode,
+  networking, timings, Sysmon and Defender state, import statistics).
+  Afterwards `meta.host` describes the VM where the sample ran and
+  `meta.analysis_host` the computer that started it. The guest console and
+  bootstrap logs are copied to `artifacts\logs\vm_guest_console.log` and
+  `vm_bootstrap.log`. `core/vm/display.py` turns `report.dynamic["vm"]` into
+  the rows shown in the HTML report, the GUI and the CLI.
+* **Providers.** Windows Sandbox is the built-in provider. Another hypervisor
+  (a Hyper-V checkpoint, a VirtualBox snapshot, ...) only needs a
+  `VMProvider` subclass registered with `@register_provider`. See
+  [PLUGIN_DEVELOPMENT.md](PLUGIN_DEVELOPMENT.md#8-disposable-vm-providers).
+  Only one Windows Sandbox can run at a time, so a batch analyses its samples
+  one after another, each in a new sandbox.
+
 ### Frida API tracer
 
 `api_trace` spawns the sample under Frida, loads `resources\frida\agent.js`
@@ -228,6 +347,7 @@ can still be re-processed.
 | YARA scan rules | `resources\yara_rules` → `<exe dir>\yara_rules` → `%APPDATA%\ADAPT\yara_rules` |
 | Tool definitions | `resources\tools.d` → `<exe dir>\tools.d` → `%APPDATA%\ADAPT\tools.d` |
 | Configuration | `resources\default_config.yaml` ← `config.yaml` (next to the exe if that folder is writable, else `%APPDATA%\ADAPT`, or `ADAPT_CONFIG`) ← `--config` / `--set` / GUI |
+| Disposable VM providers | `windows_sandbox` (built-in) → any plugin module that registers a `VMProvider` with `@register_provider`. `vm.provider` selects one. |
 
 Plugin discovery (`core/registry.py`) imports every module under
 `adapt.plugins` and registers concrete subclasses of the plugin base classes.
@@ -248,29 +368,61 @@ and in the GUI.
 * Inside an analysis, monitors may run their own background threads (capture
   readers, watchdog observers, Frida message handlers). They must stop them in
   `stop()`.
+* During a disposable-VM run the pipeline thread polls the exchange folder
+  (every 0.5 s by default). *Stop* writes `cancel.flag` and gives the guest
+  30 s to finish before the sandbox is closed.
 
 ## 7. Safety model
 
 1. `environment.detect_environment()` looks for virtual-machine artefacts:
    BIOS and system strings, VM tools and guest-driver registry keys, and NIC
-   MAC prefixes.
-2. On a physical host the pipeline refuses dynamic analysis unless
-   `dynamic.allow_physical_host` is set, `--allow-host` is passed, or the GUI
-   or CLI confirmation callback returns True.
-3. The sample is copied to `%TEMP%\ADAPT_Staging\<analysis id>\` and executed
-   from there. The original file is never executed.
-4. After the timeout, the complete tracked process tree is terminated
+   MAC prefixes. Windows Sandbox is recognised by its `WDAGUtilityAccount`
+   user.
+2. On a physical host with `vm.mode` set to `auto` (the default) or `always`,
+   the dynamic phase runs in a fresh Windows Sandbox that is discarded after
+   the sample (section 3). The VM has no network access unless `vm.networking`
+   is on. Clipboard, printer, audio, video and GPU sharing are always off. If
+   the VM was chosen but fails at any point, the dynamic phase is reported as
+   failed: ADAPT never falls back to executing the sample on the host.
+3. Without a disposable VM, the pipeline refuses dynamic analysis on a
+   physical host unless `dynamic.allow_physical_host` is set, `--allow-host`
+   is passed, or the GUI or CLI confirmation callback returns True. With
+   `vm.mode: always` it does not ask; it skips the dynamic phase.
+4. The sample is copied to `%TEMP%\ADAPT_Staging\<analysis id>\` (in the VM:
+   the guest's own `%TEMP%`) and executed from there. The original file is
+   never executed.
+5. After the timeout, the complete tracked process tree is terminated
    (`dynamic.kill_after`). Staging folders are removed afterwards
    (`dynamic.cleanup_staging`).
-5. ADAPT never disables Defender, the firewall, AMSI or UAC, and never
-   elevates silently. Features that need administrator rights (Sysmon and
-   Security log access, pktmon, enhanced PowerShell/audit logging, full memory
-   access) report themselves as *unavailable* when not elevated.
-   `enhanced_logging` restores every setting it changed.
+6. Everything the VM writes is untrusted, because the sample ran there,
+   possibly with administrator rights:
+   * Only `out\` is writable in the guest. The job folder and ADAPT's runtime
+     are mapped read-only, and `job.json` contains no host paths.
+   * Exchange files, the output folder and the imported files have size
+     limits (`vm.max_output_mb`, `vm.max_import_mb`).
+   * The importer copies only regular files (no symlinks, junctions or other
+     reparse points), cleans file names and appends `.infected` to anything
+     that is not a known data format.
+   * Every report object is rebuilt with strict type coercion. Artifact path
+     fields that would point outside the host analysis folder are cleared
+     (`importer.ARTIFACT_PATH_FIELDS`), because host code opens them.
+   * Nothing from the output folder is executed or loaded, and the guest's
+     verdict, score and rules are ignored.
+7. ADAPT never disables Defender, the firewall, AMSI or UAC on the computer it
+   runs on, and never elevates silently. The one exception is the disposable
+   Windows Sandbox: with `vm.disable_guest_defender` the guest agent turns off
+   Defender's real-time protection inside that VM, and the change disappears
+   with it. Features that need administrator rights (Sysmon and Security log
+   access, pktmon, enhanced PowerShell/audit logging, full memory access)
+   report themselves as *unavailable* when not elevated. `enhanced_logging`
+   restores every setting it changed.
 
-> ADAPT executes the samples you give it. Analyse real malware only inside a
-> disposable, isolated virtual machine (host-only or simulated network,
-> snapshot before every run).
+> ADAPT executes the samples you give it. Windows Sandbox gives each sample a
+> separate, hypervisor-isolated VM that is thrown away afterwards, but it is
+> not a hardened malware lab: with networking on, the sample can reach the
+> internet, and a VM-escape exploit would reach the host. For high-risk
+> samples use a dedicated analysis machine or VM (host-only or simulated
+> network, snapshot before every run).
 
 ## 8. Build and distribution
 
@@ -295,3 +447,10 @@ dist\ADAPT\
 Both executables share `_internal`. Bundled resources are located through
 `paths.resource()`, which resolves to `sys._MEIPASS\adapt\resources` when
 frozen and to `adapt\resources` when running from source.
+
+The disposable VM runs the same build. `VMRunner` copies `adapt-cli.exe` and
+the drop-in folders into the exchange folder and maps `_internal` read-only
+into the sandbox, so nothing has to be installed in the VM.
+`runner.find_adapt_build()` looks for the build in `vm.adapt_dir`, next to the
+running executable, and in `dist\ADAPT`. A packaged ADAPT therefore works as
+is. A source checkout must run `build.ps1` once before it can use the VM.

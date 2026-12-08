@@ -3,7 +3,8 @@ __pycache__/
 *.pyc
 build/
 dist/
-reports/
+# analysis output when running from source; the leading / keeps adapt/plugins/reports/ and tests/reports/ in git
+/reports/
 config.yaml
 adapt/plugins/_index.py
 tests/samples/

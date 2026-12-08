@@ -55,6 +55,30 @@ def dict_diff(defaults: dict, current: dict) -> dict:
     return diff
 
 
+_TRUE_WORDS = frozenset({"1", "true", "yes", "on", "y", "enabled"})
+_FALSE_WORDS = frozenset({"0", "false", "no", "off", "n", "disabled"})
+
+
+def as_bool(value: Any, default: bool = False) -> bool:
+    """Interpret a yes/no setting.
+
+    Booleans and numbers as usual, words such as ``"off"`` or ``"yes"`` (quoted in YAML, typed on the command
+    line) by their meaning; ``None``, empty and unknown values give ``default``. Unlike ``bool("false")`` a quoted
+    ``"false"`` is False - important for safety switches such as ``vm.networking``.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in _TRUE_WORDS:
+            return True
+        if text in _FALSE_WORDS:
+            return False
+    return default
+
+
 def _load_yaml(path: Path) -> dict:
     try:
         with open(path, "r", encoding="utf-8") as fh:
